@@ -12,7 +12,7 @@
 #   83  - код окна;
 #   91f - код 0 значит только «прочитано», поэтому судит кнопка: drone.py = pg1e или pg1f, все 7 мест (5 floor_hold + 2 файла служб),
 #         пакет из оверлея r2j, служба bumblebee active. Ожидаемые суммы - из pg1f_drone/run_pg1f.py (здесь не повторяются);
-#   94 или 94f (Б-С2) - по сумме drone.py из 91f: pg1e -> pg1_drone/94, pg1f -> pg1f_drone/94f; сторож не опознан -> шаг не запускается;
+#   94, 94f или 94g (Б-С2) - по сумме drone.py из 91f: pg1e -> pg1_drone/94, pg1f -> pg1f_drone/94f, pg1g -> pg1g_drone/94g (05.12); сторож не опознан -> шаг не запускается;
 #   90, 95 - «прочитано» и цифры;
 #   60  - судит кнопка: сервер стоит и равен пакету, обе службы active+enabled, взведён=false.
 # Окно, которое не проходит правило «ТОЛЬКО ЧТЕНИЕ» (is_read_only), не запускается. Повторов нет: что не прочиталось - так и написано.
@@ -34,6 +34,8 @@ sys.path.insert(0, os.path.join(KIT, 'lib'))
 import bb_mac as bb  # noqa: E402
 sys.path.insert(0, os.path.join(KIT, 'pg1f_drone'))
 import run_pg1f as pf  # noqa: E402      таблица сумм сторожа и 7 мест - только оттуда
+sys.path.insert(0, os.path.join(KIT, 'pg1g_drone'))
+import run_pg1g as pgg  # noqa: E402     05.12: сумма pg1g - только оттуда
 
 # (номер, что, окно, вид): code - судит код окна; guard, bbm - судит кнопка; read - только прочитано; node - окно выбирается по сторожу
 ITEMS = [
@@ -45,7 +47,8 @@ ITEMS = [
     ('60', 'сервер заданий bb_mission', 'bb_mission/60_sverka_bb_mission_e6b1.command', 'bbm'),
 ]
 NODE = {'pg1e': ('94', 'pg1_drone/94_sostoyanie_uzla_pg1_e6b1.command'),
-        'pg1f': ('94f', 'pg1f_drone/94f_sostoyanie_uzla_pg1f_e6b1.command')}
+        'pg1f': ('94f', 'pg1f_drone/94f_sostoyanie_uzla_pg1f_e6b1.command'),
+        'pg1g': ('94g', 'pg1g_drone/94g_sostoyanie_uzla_pg1g_e6b1.command')}      # 05.12
 CTX_KEYS = ['ls', 'li', 'fs', 'fi', 'cm', 'nm', 'wm']      # 5 мест floor_hold + 2 файла служб (суммы - в run_pg1f.py)
 
 READ_ONLY_LINE = re.compile(r'^echo "ТОЛЬКО ЧТЕНИЕ[,: ]')
@@ -185,20 +188,21 @@ def guard_table():
     """Ожидаемое для 91f - из pg1f_drone/run_pg1f.py. Таблица не той формы - ValueError (оценивать нечем)."""
     hx = re.compile(r'[0-9a-f]{64}')
     try:
-        t = {'pg1e': pf.SHA['drone_old'], 'pg1f': pf.SHA['drone_new'], 'dr_rel': pf.ROWS[0][1], 'dr_key': pf.ROWS[0][0],
+        t = {'pg1e': pf.SHA['drone_old'], 'pg1f': pf.SHA['drone_new'], 'pg1g': pgg.SHA['drone_new'], 'pg1g_old': pgg.SHA['drone_old'], 'dr_rel': pf.ROWS[0][1], 'dr_key': pf.ROWS[0][0],
              'ctx': [(c[0], c[1], c[2]) for c in pf.CTX], 'prefix': pf.PKGPREFIX}
     except (AttributeError, KeyError, IndexError, TypeError) as e:
         raise ValueError('в pg1f_drone/run_pg1f.py нет таблицы сумм (' + type(e).__name__ + ')')
     ok = (isinstance(t['pg1e'], str) and isinstance(t['pg1f'], str) and hx.fullmatch(t['pg1e']) and hx.fullmatch(t['pg1f']) and t['pg1e'] != t['pg1f']
+          and isinstance(t['pg1g'], str) and hx.fullmatch(t['pg1g']) and t['pg1g'] not in (t['pg1e'], t['pg1f']) and t['pg1g_old'] == t['pg1f']
           and t['dr_key'] == 'dr' and [c[0] for c in t['ctx']] == CTX_KEYS and all(isinstance(c[2], str) and hx.fullmatch(c[2]) for c in t['ctx'])
           and isinstance(t['prefix'], str) and t['prefix'].startswith('/'))
     if not ok:
-        raise ValueError('таблица сумм в pg1f_drone/run_pg1f.py не той формы (ждали pg1e, pg1f и 7 мест ' + ' '.join(CTX_KEYS) + ')')
+        raise ValueError('таблица сумм в pg1f_drone/run_pg1f.py не той формы (ждали pg1e, pg1f, pg1g после pg1f и 7 мест ' + ' '.join(CTX_KEYS) + ')')
     return t
 
 
 def judge_guard(text):
-    """91f. Ответ (в норме?, какой сторож: 'pg1e' | 'pg1f' | None, причины «не так»). Сторож называется только по дочитанной сверке."""
+    """91f. Ответ (в норме?, какой сторож: 'pg1e' | 'pg1f' | 'pg1g' | None, причины «не так»). Сторож называется только по дочитанной сверке."""
     try:
         t = guard_table()
     except ValueError as e:
@@ -223,9 +227,9 @@ def judge_guard(text):
     guard = None
     dr = one(t['dr_key'], t['dr_rel'])
     if dr is not None:
-        guard = 'pg1e' if dr == t['pg1e'] else 'pg1f' if dr == t['pg1f'] else None
+        guard = 'pg1e' if dr == t['pg1e'] else 'pg1f' if dr == t['pg1f'] else 'pg1g' if dr == t['pg1g'] else None
         if guard is None:
-            why.append('drone.py не pg1e и не pg1f: на дроне ' + dr)
+            why.append('drone.py не pg1e, не pg1f и не pg1g: на дроне ' + dr)
     for key, rel, want in t['ctx']:
         got = one(key, rel)
         if got is not None and got != want:

@@ -36,6 +36,7 @@ pf = rp.pf
 # суммы записаны здесь ещё раз, независимо от таблицы run_pg1f.py (в самой кнопке их нет)
 PG1E = 'dab1b608c81607f295b8363cb85b35b80e13aa1251bfe55bec2d00fd85a445b9'
 PG1F = 'cead4e98c9dd2b8d92a58a23a71c90a64f819d201e62951e0289a8d4d871ddcd'
+PG1G = '6972e3c110fd3c82a2fe943f1c5cc3ff737f31e7ef15268305932e829463ea11'      # 05.12
 FOREIGN = '61e9bd87ac45859f9997067218f4797907774b20685901e78d916e5a9e490738'      # drone.py floor_hold без сторожа
 DR_REL = 'ros2_ws/src/bumblebee/examples/drone.py'
 RO = 'echo "ТОЛЬКО ЧТЕНИЕ, подставное окно"'
@@ -107,7 +108,7 @@ class Kit:
 
     def add_node(self):
         """Шаг узла: два окна (94 для pg1e, 94f для pg1f), каждое оставляет свою метку."""
-        for g, num in (('pg1e', '94'), ('pg1f', '94f')):
+        for g, num in (('pg1e', '94'), ('pg1f', '94f'), ('pg1g', '94g')):
             self.node[g] = (num, self.window(num, RO, 'touch "%s"; echo "ИТОГ: узел %s"; exit 0' % (self.mark(num), num)))
         self.items.append(('94', 'узел', '', 'node'))
 
@@ -268,8 +269,11 @@ class A_Kinds(unittest.TestCase):
 class B_Guard(unittest.TestCase):
 
     def test_table_comes_from_run_pg1f_and_is_what_the_task_says(self):
-        t = rp.guard_table()
-        self.assertEqual((t['pg1e'], t['pg1f']), (PG1E, PG1F))
+        try:
+            t = rp.guard_table()
+        except ValueError as e:
+            self.fail('таблица не принята: ' + str(e))
+        self.assertEqual((t['pg1e'], t['pg1f'], t['pg1g']), (PG1E, PG1F, PG1G))
         self.assertEqual((t['pg1e'], t['pg1f']), (pf.SHA['drone_old'], pf.SHA['drone_new']))
         self.assertEqual(t['dr_rel'], DR_REL)
         self.assertEqual(t['ctx'], [tuple(c) for c in pf.CTX])
@@ -290,6 +294,13 @@ class B_Guard(unittest.TestCase):
             self.assertRaises(ValueError, rp.guard_table)
             pf.SHA = dict(keep[1], drone_new='cead4e98')
             self.assertRaises(ValueError, rp.guard_table)
+            pf.SHA = keep[1]
+            kg = rp.pgg.SHA
+            try:
+                rp.pgg.SHA = dict(kg, drone_old=PG1E)      # 05.12: pg1g ставится только поверх pg1f
+                self.assertRaises(ValueError, rp.guard_table)
+            finally:
+                rp.pgg.SHA = kg
         finally:
             pf.CTX, pf.SHA = keep
         self.assertEqual(rp.judge_guard(guard_out(PG1F))[:2], (True, 'pg1f'))
@@ -307,12 +318,12 @@ class B_Guard(unittest.TestCase):
         for dr in (FOREIGN, '1' * 64, 'MISSING', 'SYMLINK'):
             ok, guard, why = rp.judge_guard(guard_out(dr))
             self.assertEqual((ok, guard), (False, None), dr)
-            self.assertEqual(why, ['drone.py не pg1e и не pg1f: на дроне ' + dr])
+            self.assertEqual(why, ['drone.py не pg1e, не pg1f и не pg1g: на дроне ' + dr])
         k = Kit()
         k.add('91f', k.text(guard_out(FOREIGN)), 'guard')
         rows = k.run()
         self.assertEqual((rows[0].state, rows[0].verdict), ('bad', 'НЕ ТАК (сторож не опознан)'))
-        self.assertEqual(rows[0].lines[0], 'НЕ ТАК: drone.py не pg1e и не pg1f: на дроне ' + FOREIGN)
+        self.assertEqual(rows[0].lines[0], 'НЕ ТАК: drone.py не pg1e, не pg1f и не pg1g: на дроне ' + FOREIGN)
         self.assertEqual(final(rows)[0], 5)
 
     def test_each_of_7_places_is_checked(self):
@@ -383,7 +394,7 @@ class C_Node(unittest.TestCase):
         return k, k.run()
 
     def test_pg1e_runs_94_and_pg1f_runs_94f(self):
-        for dr, num, other in ((PG1E, '94', '94f'), (PG1F, '94f', '94')):
+        for dr, num, other in ((PG1E, '94', '94f'), (PG1F, '94f', '94g'), (PG1G, '94g', '94f')):
             k, rows = self.run_with(guard_out(dr))
             self.assertEqual((rows[1].num, rows[1].state, rows[1].verdict), (num, 'norm', 'в норме'))
             self.assertTrue(os.path.exists(k.mark(num)))
@@ -422,7 +433,8 @@ class C_Node(unittest.TestCase):
 
     def test_real_plan(self):
         self.assertEqual(rp.NODE, {'pg1e': ('94', 'pg1_drone/94_sostoyanie_uzla_pg1_e6b1.command'),
-                                   'pg1f': ('94f', 'pg1f_drone/94f_sostoyanie_uzla_pg1f_e6b1.command')})
+                                   'pg1f': ('94f', 'pg1f_drone/94f_sostoyanie_uzla_pg1f_e6b1.command'),
+                                   'pg1g': ('94g', 'pg1g_drone/94g_sostoyanie_uzla_pg1g_e6b1.command')})
         self.assertEqual([(i[0], i[3]) for i in rp.ITEMS], [('83', 'code'), ('91f', 'guard'), ('94', 'node'), ('90', 'read'), ('95', 'read'), ('60', 'bbm')])
         self.assertEqual([i[2] for i in rp.ITEMS], ['hb4/83_proverka_hb4_e6b1.command', 'pg1f_drone/91f_sverka_pg1f_e6b1.command', '',
                                                     'pg1_chtenie/90_chastoty_e6b1.command', 'diag_floor/95_chastota_floor_e6b1.command',
@@ -430,9 +442,10 @@ class C_Node(unittest.TestCase):
         # окно 94 ждёт pg1e, окно 94f ждёт pg1f - по их собственным программам
         self.assertIn("bad.append('drone.py не pg1f (на дроне: '", rd(os.path.join(ROOT, 'pg1f_drone', 'run_pg1f.py')))
         self.assertIn("bad.append('drone.py не pg1e (сторож)')", rd(os.path.join(ROOT, 'pg1_drone', 'run_pg1.py')))
+        self.assertIn("bad.append('drone.py не pg1g (на дроне: '", rd(os.path.join(ROOT, 'pg1g_drone', 'run_pg1g.py')))
         for g, (num, rel) in rp.NODE.items():
             body = rd(os.path.join(ROOT, rel))
-            self.assertRegex(body, r'(?m)^/usr/bin/python3 -I run_pg1%s\.py node$' % ('f' if g == 'pg1f' else ''))
+            self.assertRegex(body, r'(?m)^/usr/bin/python3 -I run_pg1%s\.py node$' % {'pg1e': '', 'pg1f': 'f', 'pg1g': 'g'}[g])
 
 
 class D_Bbm(unittest.TestCase):
@@ -572,11 +585,11 @@ class E_ReadOnlyRule(unittest.TestCase):
         """Настоящие окна набора (26): все, что может запустить кнопка, и остальные «ТОЛЬКО ЧТЕНИЕ» правило проходят;
         каждое окно «МЕНЯЕТ ДРОН» (12, в том числе 92f и 93f) - нет. Окна только читаются."""
         runs = [i[2] for i in rp.ITEMS if i[2]] + [v[1] for v in rp.NODE.values()]
-        self.assertEqual(len(runs), 7)
+        self.assertEqual(len(runs), 8)      # 83, 91f, 90, 95, 60 + окна узла 94, 94f, 94g
         for rel in runs:
             self.assertTrue(rp.is_read_only(os.path.join(ROOT, rel)), rel)
         allw = sorted(glob.glob(os.path.join(ROOT, '*.command')) + glob.glob(os.path.join(ROOT, '*', '*.command')))
-        self.assertEqual(len(allw), 26)
+        self.assertEqual(len(allw), 31)      # + pg1g_drone/91g-94g и diag_watchdog/97 (05.12)
         change, read = [], []
         for p in allw:
             l2 = rd(p).split('\n')[1]
@@ -587,10 +600,11 @@ class E_ReadOnlyRule(unittest.TestCase):
                 self.assertTrue(l2.startswith('echo "ТОЛЬКО ЧТЕНИЕ'), p)
                 read.append(os.path.relpath(p, ROOT))
                 self.assertTrue(rp.is_read_only(p), p)
-        self.assertEqual(len(change), 12)
-        self.assertEqual(len(read), 14)
+        self.assertEqual(len(change), 14)
+        self.assertEqual(len(read), 17)
         for rel in ('hb4/81_ustanovka_hb4_e6b1.command', 'hb4/82_otkat_hb4_e6b1.command', 'pg1_drone/92_ustanovka_pg1_e6b1.command',
                     'pg1_drone/93_otkat_pg1_e6b1.command', 'pg1f_drone/92f_ustanovka_pg1f_e6b1.command', 'pg1f_drone/93f_otkat_pg1f_e6b1.command',
+                    'pg1g_drone/92g_ustanovka_pg1g_e6b1.command', 'pg1g_drone/93g_otkat_pg1g_e6b1.command',
                     'bb_mission/61_ustanovka_bb_mission_e6b1.command', 'bb_mission/62_otkat_bb_mission_e6b1.command', '00_klyuch_maka_e6b1.command',
                     '00b_otmena_klyucha_maka_e6b1.command', '01_STOP_sluzhba_bumblebee_e6b1.command', '02_START_sluzhba_bumblebee_e6b1.command'):
             self.assertIn(rel, change)
@@ -867,7 +881,7 @@ class H_MainAndWindow(unittest.TestCase):
         self.assertTrue(rp.is_read_only(p))
         self.assertTrue(os.access(p, os.X_OK))
         self.assertEqual(subprocess.run(['/bin/zsh', '-n', p]).returncode, 0)   # только разбор текста, окно не выполняется
-        self.assertIn('83, 91f, 94 или 94f (по тому, какой сторож стоит: pg1e или pg1f), 90, 95, 60', lines[1])
+        self.assertIn('83, 91f, 94, 94f или 94g (по тому, какой сторож стоит: pg1e, pg1f или pg1g), 90, 95, 60', lines[1])
         self.assertIn('«в норме» (шаг оценён), «прочитано» (цифры без оценки)', lines[1])
         self.assertNotRegex(lines[1], r'\b91,|\b91 ')
         self.assertIn('../pg1f_drone/run_pg1f.py', lines[8])

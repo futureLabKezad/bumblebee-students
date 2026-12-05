@@ -1,0 +1,140 @@
+# ---- pg1g (05.12): классы ниже ЗАМЕНЯЮТ A_Build и H_Commands.test_static из тестов pg1f - шаг pg1g собран из pg1f_drone, а не из pg1_drone ----
+MAKER = os.path.join(STEP, 'make_pg1g_step.py')
+PG1G_BUILT = ['pg1g_drone/' + r for r in BUILT] + ['pg1g_drone/gates/README.md', 'tests/control_porcha_pg1g_step.py', 'tests/test_pg1g_step.py']
+
+
+class A_Build(unittest.TestCase):
+    def build(self, maker, out=None, pkg=PKG_DRONE):
+        argv = ['/usr/bin/python3', '-I', '-B', maker, '--pkg-drone', pkg] + (['--out', out] if out else [])
+        r = REAL_RUN(argv, capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+    def kit_copy(self):
+        """копия исходников сборщика: pg1f_drone, тесты pg1f, сам сборщик и вставка тестов"""
+        k = tempfile.mkdtemp(dir=SB)
+        for rel in ('run_pg1f.py', 'pi/pg1f_check.sh', 'pi/pg1f_install.sh', 'pi/pg1f_rollback.sh', 'pi/pg1f_node.sh', 'gates/README.md',
+                    '91f_sverka_pg1f_e6b1.command', '92f_ustanovka_pg1f_e6b1.command', '93f_otkat_pg1f_e6b1.command', '94f_sostoyanie_uzla_pg1f_e6b1.command'):
+            os.makedirs(os.path.dirname(os.path.join(k, 'pg1f_drone', rel)), exist_ok=True)
+            shutil.copy(os.path.join(OLD, rel), os.path.join(k, 'pg1f_drone', rel))
+        os.makedirs(os.path.join(k, 'tests'))
+        for rel in ('test_pg1f_step.py', 'control_porcha_pg1f_step.py'):
+            shutil.copy(os.path.join(TESTS, rel), os.path.join(k, 'tests', rel))
+        os.makedirs(os.path.join(k, 'pg1g_drone'))
+        for rel in ('make_pg1g_step.py', 'test_override_pg1g.py.txt', 'porcha_builder_pg1g.py.txt'):
+            shutil.copy(os.path.join(STEP, rel), os.path.join(k, 'pg1g_drone', rel))
+        return k
+
+    def made(self, root):
+        return sorted(os.path.relpath(os.path.join(dp, f), root) for dp, _, fs in os.walk(root) for f in fs)
+
+    def test_rebuild_equals_shipped(self):
+        """сборщик из проверенных файлов pg1f_drone даёт ровно лежащие файлы шага и тесты - байт в байт"""
+        tmp = tempfile.mkdtemp(dir=SB)
+        rc, o = self.build(MAKER, tmp)
+        self.assertEqual(rc, 0, o)
+        self.assertEqual(self.made(tmp), sorted(PG1G_BUILT))
+        for rel in PG1G_BUILT:
+            mine = os.path.join(SRC, rel)
+            self.assertEqual(open(os.path.join(tmp, rel), 'rb').read(), open(mine, 'rb').read(), rel)
+            self.assertEqual(os.access(os.path.join(tmp, rel), os.X_OK), rel.endswith('.command'), rel)
+            self.assertEqual(os.access(mine, os.X_OK), rel.endswith('.command'), rel)
+
+    def test_builder_refuses_to_overwrite(self):
+        tmp = tempfile.mkdtemp(dir=SB)
+        self.assertEqual(self.build(MAKER, tmp)[0], 0)
+        before = {rel: sha_file(os.path.join(tmp, rel)) for rel in PG1G_BUILT}
+        os.replace(os.path.join(tmp, 'pg1g_drone', 'SHA256SUMS.txt'), os.path.join(tmp, 'SHA256SUMS.aside'))
+        rc, o = self.build(MAKER, tmp)                            # нет одного файла - всё равно отказ, пока есть другие
+        self.assertEqual(rc, 4, o)
+        self.assertIn('файл уже есть', o)
+        self.assertFalse(os.path.exists(os.path.join(tmp, 'pg1g_drone', 'SHA256SUMS.txt')))
+        del before['pg1g_drone/SHA256SUMS.txt']
+        self.assertEqual({rel: sha_file(os.path.join(tmp, rel)) for rel in before}, before)
+        mine = {rel: sha_file(os.path.join(SRC, rel)) for rel in PG1G_BUILT}
+        rc, o = self.build(MAKER)                                 # без --out: в свою папку, где файлы уже лежат
+        self.assertEqual(rc, 4, o)
+        self.assertEqual({rel: sha_file(os.path.join(SRC, rel)) for rel in PG1G_BUILT}, mine)
+
+    def test_builder_refuses_other_sources(self):
+        """исходник pg1f_drone или тестов pg1f изменён хоть на байт, или drone.py не pg1g - сборщик ничего не пишет"""
+        k = self.kit_copy()
+        maker = os.path.join(k, 'pg1g_drone', 'make_pg1g_step.py')
+        out = tempfile.mkdtemp(dir=SB)
+        rc, o = self.build(maker, out, pkg=PKG_DRONE_OLD)         # вместо pg1g подложен pg1f
+        self.assertEqual(rc, 4, o)
+        self.assertIn('drone.py пакета', o)
+        self.assertEqual(os.listdir(out), [])
+        for rel in ('pg1f_drone/run_pg1f.py', 'pg1f_drone/pi/pg1f_install.sh', 'pg1f_drone/pi/pg1f_node.sh', 'pg1f_drone/92f_ustanovka_pg1f_e6b1.command',
+                    'tests/test_pg1f_step.py'):
+            p = os.path.join(k, rel)
+            keep = open(p, 'rb').read()
+            open(p, 'wb').write(keep.replace(b'drone', b'dronE', 1))
+            rc, o = self.build(maker, out)
+            open(p, 'wb').write(keep)
+            self.assertEqual(rc, 4, rel)
+            self.assertIn('sha256', o, rel)
+            self.assertEqual(os.listdir(out), [], rel)
+        self.assertEqual(self.build(maker, out)[0], 0)            # а из нетронутых исходников собирает
+
+    def test_sums_and_drone_py(self):
+        rows = open(os.path.join(STEP, 'SHA256SUMS.txt'), encoding='utf-8').read().split('\n')
+        self.assertEqual(rows[-1], '')
+        got = {}
+        for r in rows[:-1]:
+            m = re.fullmatch(r'([0-9a-f]{64}) \*\./(pi/pg1g_(?:check|install|node|rollback)\.sh)', r)
+            self.assertTrue(m, r)
+            got[m.group(2)] = m.group(1)
+        self.assertEqual(sorted(got), ['pi/pg1g_check.sh', 'pi/pg1g_install.sh', 'pi/pg1g_node.sh', 'pi/pg1g_rollback.sh'])
+        for rel, s in got.items():
+            self.assertEqual(sha_file(os.path.join(STEP, rel)), s, rel)
+        self.assertEqual(sha_file(os.path.join(STEP, 'files', 'drone.py')), PG1G_HASH)
+        self.assertEqual(open(os.path.join(STEP, 'files', 'drone.py'), 'rb').read(), open(PKG_DRONE, 'rb').read())
+
+    def test_table_literals(self):
+        self.assertEqual((rp.SHA['drone_old'], rp.SHA['drone_new']), (PG1F_HASH, PG1G_HASH))
+        self.assertEqual(rp.ROWS, [['dr', DR, PG1F_HASH, PG1G_HASH, 'drone', '-']])
+        self.assertEqual([tuple(c) for c in rp.CTX], CTX7)
+        self.assertEqual(rp.PKG_FILES, [('drone', 'files/drone.py', PG1G_HASH)])
+        self.assertEqual(rp.name_of(PG1F_HASH), 'drone.py pg1f (cead4e98)')
+        self.assertEqual(rp.name_of(PG1G_HASH), 'drone.py pg1g (6972e3c1)')
+
+    def test_code_is_pg1f_code(self):
+        """run_pg1g.py = run_pg1f.py строка в строку; отличаются только строки с именами версий, суммами, окнами и шапкой"""
+        a = open(os.path.join(OLD, 'run_pg1f.py'), encoding='utf-8').read().split('\n')
+        b = open(os.path.join(STEP, 'run_pg1g.py'), encoding='utf-8').read().split('\n')
+        self.assertEqual(len(a), len(b))
+        tok = re.compile(r'[0-9a-f]{64}|pg1[efg]|PG1[EFG]|dab1b608|cead4e98|6972e3c1|9[1-4][fg](?![0-9A-Za-z])|Claude, 0[45]\.12|pg1_drone')
+        for i, (x, y) in enumerate(zip(a, b)):
+            if x != y:
+                self.assertTrue(tok.search(x) and tok.search(y), 'строка %d: %r -> %r' % (i + 1, x, y))
+                self.assertEqual(tok.sub('#', x), tok.sub('#', y)) if i > 3 else None
+
+
+PG1F_HASH = 'cead4e98c9dd2b8d92a58a23a71c90a64f819d201e62951e0289a8d4d871ddcd'
+PG1G_HASH = '6972e3c110fd3c82a2fe943f1c5cc3ff737f31e7ef15268305932e829463ea11'
+PKG_DRONE_OLD = find_file(['drone_pkg_pg1f_e6b1_20261204/files/drone.py'], PG1F_HASH)
+
+
+class H_Commands(H_Commands):
+    def test_static(self):
+        self.assertEqual(sorted(glob.glob(os.path.join(STEP, '*.command'))), sorted(os.path.join(STEP, w[0]) for w in self.W.values()))
+        for k, (new, _old, _changed) in self.W.items():
+            p = os.path.join(STEP, new)
+            a = self.text(k)
+            self.assertEqual(a[0], '#!/bin/zsh', k)
+            self.assertTrue(os.access(p, os.X_OK), k)
+            self.assertEqual(REAL_RUN(['/bin/zsh', '-n', p]).returncode, 0, k)
+            ch = k in ('92g', '93g')
+            self.assertTrue(a[1].startswith('echo "МЕНЯЕТ ДРОН: третий дрон bumblebee-e6b1 (' if ch else 'echo "ТОЛЬКО ЧТЕНИЕ, третий дрон bumblebee-e6b1 ('), k)
+            self.assertEqual(bool(re.match(r'^echo "ТОЛЬКО ЧТЕНИЕ[,: ]', a[1])), not ch, k)
+            self.assertTrue(a[1].endswith('"') and a[1].count('"') == 2 and '$' not in a[1] and '`' not in a[1] and '\\' not in a[1], k)
+            body = '\n'.join(a)
+            self.assertEqual('[[ -t 0 && -t 1 ]]' in body, ch, k)
+            self.assertEqual(re.findall(r'run_\w+\.py', body), ['run_pg1g.py', 'run_pg1g.py'], k)
+            self.assertNotRegex(body, r'run_pg1f?\.py|pi/pg1f?_|PG1F?_E6B1|\.cmd\b')
+            b = open(os.path.join(OLD, new.replace('g_', 'f_', 1).replace('pg1g', 'pg1f')), encoding='utf-8').read().split('\n')
+            self.assertEqual(len(a), len(b), k)
+            tok = re.compile(r'[0-9a-f]{64}|pg1[efg]|PG1[EFG]|dab1b608|cead4e98|6972e3c1|9[1-4][fg](?![0-9A-Za-z])|Claude, 0[45]\.12|pg1_drone')
+            for i, (x, y) in enumerate(zip(b, a)):
+                if x != y:
+                    self.assertTrue(tok.search(x) and tok.search(y), (k, i + 1))

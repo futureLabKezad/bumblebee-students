@@ -17,7 +17,7 @@ import time
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy
-from mavros_msgs.msg import Mavlink, State
+from mavros_msgs.msg import Mavlink, State, RCIn
 from std_msgs.msg import String
 
 SECS = float(sys.argv[1]) if len(sys.argv) > 1 else 20.0
@@ -44,7 +44,7 @@ def rate(x):
 def main():
     rclpy.init()
     n = Node('floor_rate_probe_ro')
-    t = {'ds': [], 'rc65': [], 'hb0': [], 'all1': [], 'status': [], 'state': []}
+    t = {'ds': [], 'rc65': [], 'hb0': [], 'all1': [], 'status': [], 'state': [], 'rcin': [], 'rcin2': []}
     keys = {}
     ffr = []
     sq = {'prev': None, 'got': 0, 'lost': 0}
@@ -86,6 +86,9 @@ def main():
             pass
 
     n.create_subscription(Mavlink, '/uas1/mavlink_source', ml, be)
+    # 05.12: launch remaps /mavros/rc/in -> /mavros/mavros/in (mavros_scoped_config.py): count both (read only)
+    n.create_subscription(RCIn, '/mavros/rc/in', lambda m: t['rcin'].append(time.monotonic()), QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT))
+    n.create_subscription(RCIn, '/mavros/mavros/in', lambda m: t['rcin2'].append(time.monotonic()), QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT))
     n.create_subscription(String, '/floor_frame/status', fs, QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT))
     def stf(m):
         t['state'].append(time.monotonic())
@@ -101,7 +104,7 @@ def main():
         lag, prev = max(lag, now - prev), now
     for k, name in (('ds', 'DISTANCE_SENSOR(132)down /uas1/mavlink_source'), ('rc65', 'RC_CHANNELS(65) /uas1/mavlink_source'),
                     ('hb0', 'HEARTBEAT(0) /uas1/mavlink_source'), ('all1', 'ALL_SYS1 /uas1/mavlink_source'),
-                    ('status', '/floor_frame/status'), ('state', '/mavros/state')):
+                    ('status', '/floor_frame/status'), ('state', '/mavros/state'), ('rcin', 'RCIn /mavros/rc/in'), ('rcin2', 'RCIn /mavros/mavros/in')):
         r, cnt, gap = rate(t[k])
         print('RATE %s %.2f n=%d max_gap=%.2f' % (name, r, cnt, gap))
     print('DS_KEYS %s' % (' '.join('%s=%d' % kv for kv in sorted(keys.items())) or 'none'))

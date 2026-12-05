@@ -11,13 +11,16 @@ state as `bumblebee-e6b1`. It is not a product release. Most texts, comments and
 | Folder | What it is |
 |---|---|
 | `mac-launchers/` | macOS launcher windows (`.command`) + Python runners + scripts sent to the drone's Raspberry Pi. Every window says on its first line `ТОЛЬКО ЧТЕНИЕ` (read only) or `МЕНЯЕТ ДРОН` (changes the drone: what, why, how to undo). See `mac-launchers/README.md` |
-| `packages/pg1f/` | `drone.py` with the pilot guard, edition pg1f (background services no longer subscribe to the raw MAVLink stream), build script and tests |
+| `packages/pg1g/` | `drone.py` with the pilot guard, edition pg1g (installed on e6b1 5 Dec 2026): RC input from MAVROS `/mavros/mavros/in` (the launch remaps `/mavros/rc/in` there); no program parses the raw MAVLink stream any more. Build script and tests; the independent review report itself is not published, its result is in the package README. Install step: `mac-launchers/pg1g_drone` |
+| `packages/pg1f/` | previous edition pg1f (rollback target of pg1g) |
+| `packages/led_idle/` | LED service `notify_manager.py` that does not rewrite the four static strips 20 times a second in idle. **Not installed on any drone yet**; tests only |
 | `packages/floor_hold/` | floor-referenced altitude hold (`floor_frame` node and the files it changes) |
 | `packages/bb_mission_030/` | mission server `bb_mission` 0.3.0 (payload, Pi scripts, tests, protocol) |
 | `px4/qgc_groups/` | PX4 parameter groups G1–G6 (60 values) loaded on each drone; calibrations and RC settings are per drone and are not here |
+| `tools/usb/` | read-only USB tools for the flight controller without QGroundControl: download ULog flight logs, parse them, read PX4 parameters (only PARAM_REQUEST_READ; no parameter write exists in the code) |
 | `docs/` | analysis of the manufacturer's image script, comparison of PX4 parameters of three drones (the internal fleet plan is not published) |
 
-State of `bumblebee-e6b1` that this kit produces: image r2j + detector В1.1m3 + floor_hold + `drone.py` pg1f + bb_mission 0.3.0 on the Pi;
+State of `bumblebee-e6b1` that this kit produces: image r2j + detector В1.1m3 + floor_hold + `drone.py` pg1g + bb_mission 0.3.0 on the Pi;
 HEARTBEAT 4 Hz (`extras.txt` on the flight controller SD); PX4 groups G1–G6; per-drone calibrations and RC binding done by hand.
 
 ## What was removed or replaced for this public copy
@@ -55,7 +58,12 @@ HEARTBEAT 4 Hz (`extras.txt` on the flight controller SD); PX4 groups G1–G6; p
 
 ## Not verified (honest list, 5 Dec 2026)
 
-- pg1f was not run in the Gazebo interception series (pg1e was); it differs from pg1e by one flag check. On the drone its effect was
-  measured read-only: the two background services dropped from ~51 % and ~37 % of a core to ~26 % and below the top list.
-- `bumblebee-e6b1` has not flown yet with this state. Camera check, motors M3/M4, level-horizon calibration and the hand-held test were skipped.
+- pg1f and pg1g were not run in the Gazebo interception series (pg1e was); pg1f differs from pg1e by one flag check, pg1g from pg1f by two
+  subscriptions. On the drone (read only): the two background services dropped from ~51 % and ~37 % of a core to ~26 % and below (pg1f);
+  with pg1g the RC topic arrives at 9.8 Hz and only MAVROS and floor_frame read the raw stream. **pg1g has not flown yet** (the flights of
+  5 Dec were on pg1f; pg1g was installed afterwards): that the RC topic reaches the guard while armed, and the CPU gain in flight, are not verified.
+- `bumblebee-e6b1` made its first manual flights on 5 Dec 2026 (Stabilized and Altitude). Findings: motor imbalance fixed by ESC calibration;
+  in Altitude mode PX4 allows disarm by switch only after it detects landing (hold throttle down until it disarms itself); level horizon
+  recalibrated warm after the flights (not yet checked in flight). Camera check and the hand-held test were skipped.
+- The LED fix (`packages/led_idle`) is tested on a Mac only.
 - The launchers are bound to one drone (`bumblebee-e6b1`) and one Mac; generalising them to a fleet table is planned, not done.

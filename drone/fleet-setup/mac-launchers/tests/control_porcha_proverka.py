@@ -48,11 +48,13 @@ SPOILS = [
     # --- Б-С2: выбор окна узла ---
     (RP, "                num, rel = node[guard]\n", "                num, rel = node['pg1e']\n", 'Б-С2: узел всегда проверяется окном 94 (pg1e)',
      'C_Node.test_pg1e_runs_94_and_pg1f_runs_94f'),
-    (RP, "        guard = 'pg1e' if dr == t['pg1e'] else 'pg1f' if dr == t['pg1f'] else None\n", "        guard = 'pg1f' if dr == t['pg1f'] else 'pg1e'\n",
+    (RP, "        guard = 'pg1e' if dr == t['pg1e'] else 'pg1f' if dr == t['pg1f'] else 'pg1g' if dr == t['pg1g'] else None\n", "        guard = 'pg1f' if dr == t['pg1f'] else 'pg1e'\n",
      'Б-С2: чужой drone.py считается сторожем pg1e, окно узла запускается', 'C_Node.test_unknown_guard_runs_no_node_window'),
-    (RP, "NODE = {'pg1e': ('94', 'pg1_drone/94_sostoyanie_uzla_pg1_e6b1.command'),\n        'pg1f': ('94f', 'pg1f_drone/94f_sostoyanie_uzla_pg1f_e6b1.command')}",
-     "NODE = {'pg1f': ('94', 'pg1_drone/94_sostoyanie_uzla_pg1_e6b1.command'),\n        'pg1e': ('94f', 'pg1f_drone/94f_sostoyanie_uzla_pg1f_e6b1.command')}",
+    (RP, "NODE = {'pg1e': ('94', 'pg1_drone/94_sostoyanie_uzla_pg1_e6b1.command'),\n        'pg1f': ('94f', 'pg1f_drone/94f_sostoyanie_uzla_pg1f_e6b1.command'),",
+     "NODE = {'pg1f': ('94', 'pg1_drone/94_sostoyanie_uzla_pg1_e6b1.command'),\n        'pg1e': ('94f', 'pg1f_drone/94f_sostoyanie_uzla_pg1f_e6b1.command'),",
      'Б-С2: окна узла перепутаны', 'C_Node.test_real_plan'),
+    (RP, " else 'pg1g' if dr == t['pg1g'] else None\n", " else None\n", '05.12: сторож pg1g не опознан - окно 94g не запускается', 'C_Node.test_pg1e_runs_94_and_pg1f_runs_94f'),
+    (RP, "and t['pg1g_old'] == t['pg1f']\n", "\n", '05.12: не проверено, что pg1g ставится поверх pg1f', 'B_Guard.test_broken_table_is_refused'),
     # --- 60 ---
     (RP, "    if ar is not None and ar != 'false':\n", "    if False:\n", '60: «взведён» не сверяется', 'D_Bbm.test_each_condition'),
     (RP, "    if un is not None and un != BBM_GOOD_UNITS:\n", "    if False:\n", '60: службы не сверяются', 'D_Bbm.test_each_condition'),
@@ -98,7 +100,7 @@ SPOILS = [
     # --- main и окно ---
     (RP, "    log.add('# VERDICT ' + ('ALL_OK' if code == 0 else", "    log.add('# VERDICT ' + ('ALL_OK' if True else", 'в журнале ALL_OK при плохом итоге',
      'H_MainAndWindow.test_main_on_a_fake_kit'),
-    (W99, '83, 91f, 94 или 94f (по тому, какой сторож стоит: pg1e или pg1f), 90, 95, 60', '83, 91, 94, 90, 95, 60', 'окно 99 называет старые шаги 91 и 94',
+    (W99, '83, 91f, 94, 94f или 94g (по тому, какой сторож стоит: pg1e, pg1f или pg1g), 90, 95, 60', '83, 91, 94, 90, 95, 60', 'окно 99 называет старые шаги 91 и 94',
      'H_MainAndWindow.test_window_99'),
 ]
 IGNORE = shutil.ignore_patterns('out', '__pycache__', 'known_hosts_e6b1', 'flight_*', 'gcs_screens', '_aside*')

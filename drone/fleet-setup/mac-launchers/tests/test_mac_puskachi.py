@@ -888,10 +888,10 @@ class F_MacKeyScripts(unittest.TestCase):
 
 class G_Commands(unittest.TestCase):
     ALL = sorted(glob.glob(os.path.join(SRC, '*.command')) + glob.glob(os.path.join(SRC, '*', '*.command')))
-    CHANGE = ('00_', '00b_', '01_', '02_', '61_', '62_', '81_', '82_', '92_', '93_', '92f_', '93f_')       # 61, 62 - bb_mission/ (01.12); 92f, 93f - pg1f_drone/ (04.12)
+    CHANGE = ('00_', '00b_', '01_', '02_', '61_', '62_', '81_', '82_', '92_', '93_', '92f_', '93f_', '92g_', '93g_')       # 61, 62 - bb_mission/ (01.12); 92f, 93f - pg1f_drone/ (04.12); 92g, 93g - pg1g_drone/ (05.12)
 
     def test_static(self):
-        self.assertEqual(len(self.ALL), 26)                 # + bb_mission/60, 61, 62, 80 (01.12); + 95, 96, 99 и pg1f_drone/91f-94f (04.12)
+        self.assertEqual(len(self.ALL), 31)                 # + bb_mission/60, 61, 62, 80 (01.12); + 95, 96, 99 и pg1f_drone/91f-94f (04.12); + pg1g_drone/91g-94g и 97 (05.12)
         for p in self.ALL:
             n = os.path.basename(p)
             with open(p, encoding='utf-8') as f:
