@@ -1,0 +1,4 @@
+7048a6d74b0ece9255c1f3d2b560016e891dde02b9ab5ea579e235bcbd9abe7a *./pi/pg1g_check.sh
+86e48ca357ef7baf819cdd8f8a6d1a1a9f1b75261342e8ea6d0ee2b75ef406c6 *./pi/pg1g_install.sh
+6778bf92efb650ce71ba849acfb455542a2d6a73072eb0746635513d2e41436b *./pi/pg1g_rollback.sh
+b687d3ce8089af1047dfebeab52c4ef03203729b08b615b512379e4fd9dfbe92 *./pi/pg1g_node.sh

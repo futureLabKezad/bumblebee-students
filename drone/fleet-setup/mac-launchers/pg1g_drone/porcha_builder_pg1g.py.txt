@@ -1,0 +1,8 @@
+    # --- сборщик pg1g (05.12: шаг собран из pg1f_drone) ---
+    (MK, '"(pg1f, стоит на e6b1 с 05.12 14:49)", 1),\n', '"(pg1f, стоит на e6b1 с 05.12 14:48)", 1),\n',
+     'сборщик собирает не то, что лежит', 'A_Build.test_rebuild_equals_shipped'),
+    (MK, "    ('cead4e98', '\\x01NEWS\\x01', PG1G[:8]),\n", "", 'сборщик: одна замена имён пропущена', 'A_Build.test_rebuild_equals_shipped'),
+    (MK, "        if sha(b) != want:\n", "        if False:\n", 'сборщик не сверяет исходники pg1f_drone', 'A_Build.test_builder_refuses_other_sources'),
+    (MK, "    if sha(db) != PG1G:\n", "    if False:\n", 'сборщик берёт любой drone.py пакета', 'A_Build.test_builder_refuses_other_sources'),
+    (MK, "        if os.path.exists(os.path.join(root, k)):\n", "        if False:\n", 'сборщик не отказывает при готовых файлах', 'A_Build.test_builder_refuses_to_overwrite'),
+]

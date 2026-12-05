@@ -1,0 +1,44 @@
+﻿# run_after_flight_e6b1.ps1 (чат 1, 24.11.2026; копия run_after_flight_2503.ps1 под третий дрон bumblebee-e6b1, + журналы сервера заданий /var/lib/bb_mission, + проверка имени, пропуск адресов 20EC и 2503). ТОЛЬКО ЧТЕНИЕ: забирает журналы третьего дрона после полёта.
+# На дроне только читает (tar в поток ssh); на ПК пишет в новую папку flight_<время>, ничего не перезаписывает.
+$ErrorActionPreference = 'Stop'
+$here  = Split-Path -Parent $MyInvocation.MyCommand.Path
+$MAC   = '2C-CF-67-D7-E6-B1'
+$stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
+$out   = Join-Path $here ("flight_" + $stamp)
+if (Test-Path -LiteralPath $out) { Write-Host "СТОП: папка $out уже есть"; exit 3 }
+New-Item -ItemType Directory $out | Out-Null
+$log = Join-Path $out 'сбор.log'
+function L($m) { $t = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m; Add-Content -LiteralPath $log -Value $t -Encoding UTF8; Write-Host $t }
+$ssh = (Get-Command ssh -CommandType Application | Select-Object -First 1).Source
+1..254 | ForEach-Object { [void](New-Object Net.NetworkInformation.Ping).SendPingAsync("192.0.2.$_", 300) }; Start-Sleep 4
+$ip = (Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.LinkLayerAddress -eq $MAC -and $_.State -ne 'Unreachable' -and $_.IPAddress -like '192.0.2.*' -and $_.IPAddress -ne '192.0.2.26' -and $_.IPAddress -ne '192.0.2.72' } | Select-Object -First 1).IPAddress
+if (-not $ip) { L 'СТОП: третий дрон не найден в сети. Ничего не собрано.'; exit 5 }
+L "третий дрон: $ip"
+# что собираем на дроне (только чтение): состояние, журналы служб текущей и прошлой загрузки, bumblebee.log, журналы ROS, записи
+$remote = @'
+[ "$(hostname)" = "bumblebee-e6b1" ] && [ "$(cat /sys/class/net/wlan0/address)" = "2c:cf:67:d7:e6:b1" ] || { echo "STOP: не третий дрон" >&2; exit 4; }
+T=$(mktemp -d)
+{ date; hostname; uptime; cat /etc/machine-id; cat ~/.bumblebee/fcu_url 2>/dev/null; } > $T/sostoyanie.txt 2>&1
+journalctl -b --no-pager -o short-iso > $T/journal_tek_zagruzka.txt 2>&1
+journalctl -b -1 --no-pager -o short-iso > $T/journal_prosh_zagruzka.txt 2>&1
+L=$(ls -td ~/.ros/log/*/ 2>/dev/null | head -3)
+F="/tmp/bumblebee.log $L"
+for d in ~/bags ~/rosbag* ~/flight_records ~/bb_mission/logs ~/.bumblebee/mission_logs /var/lib/bb_mission; do [ -e "$d" ] && F="$F $d"; done
+tar -czf - -C / $(for x in $F; do echo "${x#/}"; done) -C $T . 2>/dev/null
+rm -rf "$T"
+'@
+$remote = $remote -replace "`r`n", "`n"
+$b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($remote))
+$tgz = Join-Path $out 'drone_e6b1_logs.tgz'
+$err = Join-Path $out 'ssh.err.txt'
+$p = Start-Process -FilePath $ssh -ArgumentList ('-o BatchMode=yes -o ConnectTimeout=10 lb@' + $ip + ' "bash -c \"$(echo ' + $b64 + ' | base64 -d)\""') -NoNewWindow -Wait -PassThru -RedirectStandardOutput $tgz -RedirectStandardError $err
+L ("ssh код " + $p.ExitCode + ", архив " + (Get-Item -LiteralPath $tgz).Length + " байт")
+# v2 (24.11, по проверке review\ОТЧЁТ_ПРОВЕРКИ.md п.1, 2, 4): что реально в архиве - список в файл, по каждой части есть/нет, код выхода.
+$list = Join-Path $out 'состав_архива.txt'
+$names = @(& "$env:SystemRoot\System32\tar.exe" -tzf $tgz 2>$null)
+$names | Set-Content -LiteralPath $list -Encoding UTF8
+$has = { param($rx) @($names | Where-Object { $_ -match $rx }).Count }
+$parts = [ordered]@{ 'состояние дрона' = 'sostoyanie\.txt$'; 'журнал служб (эта загрузка)' = 'journal_tek_zagruzka\.txt$'; 'bumblebee.log' = 'tmp/bumblebee\.log$'; 'журналы ROS' = '\.ros/log/'; 'сервер заданий' = 'var/lib/bb_mission'; 'записи ROS (bags)' = 'bag|rosbag|flight_records' }
+foreach ($k in $parts.Keys) { L ("  {0}: {1}" -f $k, $(if ((& $has $parts[$k]) -gt 0) { 'есть' } else { 'НЕТ' })) }
+Get-ChildItem -LiteralPath $out -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object { "{0}  {1}" -f (Get-FileHash -LiteralPath $_.FullName).Hash.ToLower(), $_.Name } | Set-Content -LiteralPath (Join-Path $out 'SHA256SUMS.txt') -Encoding ASCII
+if ((& $has 'sostoyanie\.txt$') -gt 0 -and (& $has 'journal_tek_zagruzka\.txt$') -gt 0) { L "ИТОГ: журналы собраны в $out (что есть и чего нет - строки выше). PX4 ULog скачайте в QGC (Analyze - Log Download) в эту же папку."; exit 0 } else { L "ИТОГ: СБОР НЕ УДАЛСЯ (ssh код $($p.ExitCode); в архиве нет состояния дрона) - скажите Claude."; exit 1 }

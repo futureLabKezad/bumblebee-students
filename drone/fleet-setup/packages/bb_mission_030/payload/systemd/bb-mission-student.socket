@@ -1,0 +1,17 @@
+# Bumblebee mission server: the door to the student sandbox (package bb_mission 0.3.0, 23.11.2026).
+# Only user lb (the mission server's broker) may connect. Every connection starts its own
+# bb-mission-student@.service instance.
+[Unit]
+Description=Bumblebee mission server: door to the student sandbox
+
+[Socket]
+ListenStream=/run/bb-mission/student.sock
+SocketUser=lb
+SocketGroup=lb
+SocketMode=0600
+DirectoryMode=0755
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

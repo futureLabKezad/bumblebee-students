@@ -1,0 +1,72 @@
+#!/bin/bash
+# ТОЛЬКО ЧТЕНИЕ (Claude, 26.11.2026, пакет drone_pkg_floor_hold_e6b1_20261126). Состояние узла floor_frame на третьем дроне bumblebee-e6b1 ПОСЛЕ установки (71) и запуска службы:
+# служба и узлы, один /floor_frame/status (поля), TF map -> floor, параметр max_rate_hz второй камеры (r2m_cam), что исполняется (sha файлов, пакет bumblebee), строки об узле и ошибках в /tmp/bumblebee.log.
+# Скрипт приходит на Pi через stdin ssh («bash -s»). Ничего не публикует, служб не вызывает, параметров не пишет, файлов на Pi не создаёт (конвейеры, без временных файлов).
+# Исключение, как у других «только чтение» пускачей набора: ros2 может запустить свой daemon и записать журнал в ~/.ros/log. Дрон должен быть НЕ взведён.
+# stdout: PF_HOST, PF_ARMED, PF_SVC, PF_NODE, FF_STATUS <поле>=<значение>, FF_TF, FF_PARAM, PF_FILE, PF_PKGPREFIX, PF_LOG, последняя: BB_FLOOR_NODE_DONE | BB_FLOOR_STOP <почему>.
+# BB_FLOOR_NODE_MARK
+main() {
+set -u
+exec < /dev/null
+stop() { echo "BB_FLOOR_STOP $*"; exit 1; }
+case "$(hostname)" in bumblebee-20ec|bumblebee-2503) stop "hostname $(hostname) - это не третий дрон. Ничего не прочитано.";; esac; [ "$(hostname)" = "__BB_TARGET_HOST__" ] || stop "hostname $(hostname), нужен __BB_TARGET_HOST__. Ничего не прочитано."
+echo "PF_HOST $(hostname)"
+H="$HOME"
+set +u   # setup.bash ROS не терпит set -u
+. "${BB_TEST_ROS_ENV:-/etc/profile.d/bumblebee-ros.sh}" < /dev/null 2>/dev/null   # BB_TEST_ROS_ENV и BB_TEST_ROS_SETUP - только для тестов в WSL; по ssh не задаются
+. "${BB_TEST_ROS_SETUP:-/opt/ros/jazzy/setup.bash}" < /dev/null 2>/dev/null
+while IFS= read -r line; do . "${line#source }" < /dev/null 2>/dev/null; done < <(grep -E '^source /home/lb/[A-Za-z0-9_./-]+/(local_)?setup\.bash$' "$H/start_bumblebee.sh" 2>/dev/null)
+set -u
+a=$(timeout 10 ros2 topic echo --once --field armed /mavros/state < /dev/null 2>/dev/null | head -1 | tr -d ' \r' | tr 'A-Z' 'a-z')
+case "$a" in true|false) ;; *) a=unknown;; esac
+c=$(timeout 10 ros2 topic echo --once --field connected /mavros/state < /dev/null 2>/dev/null | head -1 | tr -d ' \r' | tr 'A-Z' 'a-z')
+case "$c" in true|false) ;; *) c=unknown;; esac
+echo "PF_ARMED $a connected=$c"
+[ "$c" = true ] && [ "$a" = false ] || stop "дрон не подтверждён как НЕ взведённый при живой связи с контроллером (armed=$a, connected=$c): ничего больше не читаю. Служба должна быть запущена, дрон не взведён."
+for s in bumblebee wifi-manager notify-manager led-default; do echo "PF_SVC $s $(systemctl is-active "$s" 2>/dev/null || true)"; done
+nodes=$(timeout 20 ros2 node list < /dev/null 2>/dev/null | sort | tr '\n' ' ')
+echo "PF_NODE $nodes"
+timeout 25 ros2 topic echo --once --full-length --field data /floor_frame/status < /dev/null 2>/dev/null | python3 -I -B -c '
+import sys, json
+try:
+    raw = sys.stdin.read()
+    body = raw.split("\n---")[0].strip()      # ros2 topic echo --field data prints the raw string, then a line of ---
+    try:
+        d = json.loads(body)
+    except ValueError:                        # or a YAML quoted scalar (older ros2 versions)
+        import yaml
+        s = yaml.safe_load(body)
+        d = json.loads(s) if isinstance(s, str) else {}
+    if not isinstance(d, dict):
+        d = {}
+except Exception as e:
+    print("FF_STATUS error=%r" % (e,)); sys.exit(0)
+for k in ("version", "valid", "reason", "ground", "land_now", "land_reason", "floor", "surface", "rule", "rate_hz", "armed", "gap_s", "msg_age_s", "r", "z", "tilt_deg", "clock", "stuck", "limit", "bottom_clearance"):
+    if k in d: print("FF_STATUS %s=%s" % (k, json.dumps(d[k], ensure_ascii=False)))
+snc = d.get("sensor") or {}
+for k in ("id", "min", "max", "r_raw", "signal_quality"):
+    if k in snc: print("FF_STATUS sensor_%s=%s" % (k, json.dumps(snc[k])))
+print("FF_STATUS keys=%d" % len(d))
+' 2>/dev/null
+timeout 15 ros2 run tf2_ros tf2_echo map floor < /dev/null 2>/dev/null | grep -m3 -E 'Translation|At time|Rotation' | sed 's/^/FF_TF /'
+for n in /second_camera/second_camera_fix; do echo "FF_PARAM $n max_rate_hz=$(timeout 10 ros2 param get $n max_rate_hz < /dev/null 2>/dev/null | head -1)"; done
+while read -r key rel; do
+  [ -n "$key" ] || continue
+  f="$H/$rel"
+  if [ -L "$f" ]; then echo "PF_FILE $key $rel SYMLINK"
+  elif [ -f "$f" ]; then echo "PF_FILE $key $rel $(sha256sum "$f" | cut -c1-64) $(stat -c %a "$f")"
+  else echo "PF_FILE $key $rel MISSING"; fi
+done <<'EOF'
+dr ros2_ws/src/bumblebee/examples/drone.py
+li bench_ws/r2j/install/bumblebee/share/bumblebee/launch/bumblebee.launch.py
+fi bench_ws/r2j/install/bumblebee/lib/bumblebee/floor_frame.py
+cf bench_ws/r2j/install/bumblebee/lib/bumblebee/camera_fix.py
+EOF
+echo "PF_PKGPREFIX $(timeout 25 ros2 pkg prefix bumblebee < /dev/null 2>/dev/null | tail -1)"
+if [ -r /tmp/bumblebee.log ]; then
+  echo "PF_LOG floor_frame_lines=$(grep -a -c 'floor_frame' /tmp/bumblebee.log 2>/dev/null) traceback_lines=$(grep -a -c 'Traceback' /tmp/bumblebee.log 2>/dev/null)"
+  grep -a -E 'floor_frame|downward rangefinder|EKF z jumped' /tmp/bumblebee.log 2>/dev/null | tail -n 6 | cut -c1-240 | sed 's/^/PF_LOG_LINE /'
+else echo "PF_LOG нет /tmp/bumblebee.log"; fi
+echo "BB_FLOOR_NODE_DONE"
+}
+main "$@"

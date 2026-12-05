@@ -1,0 +1,2 @@
+RESULT refused: x
+HB4_DONE install 4

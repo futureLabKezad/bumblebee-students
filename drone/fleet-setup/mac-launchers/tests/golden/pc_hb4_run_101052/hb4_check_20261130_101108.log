@@ -1,0 +1,2 @@
+﻿2026-11-30T10:11:08 hb4_check_20261130_101108 (пакет drone_pkg_hb4_e6b1_20261130, третий дрон bumblebee-e6b1 lb@192.0.2.21 из target.conf), ПК DESKTOP-PC
+СТОП (код 4): файл пакета pi/hb_shell.py не совпал с SHA256SUMS.txt (sha256 31cbcaeac6ffd99c6da88af7d74428b5b5eac5cb5c72effef3364b26d0fab033). Ничего не сделано.

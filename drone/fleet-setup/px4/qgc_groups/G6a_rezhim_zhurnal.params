@@ -1,0 +1,6 @@
+# Второй дрон bumblebee-2503: группа настроек PX4 = значения 20EC (снимок 19.11 14:38). Подготовил чат 1, 19.11.2026. Ставит только владелец в QGC.
+# Vehicle-Id Component-Id Name Value Type
+1	1	MAV_0_MODE	2	6
+1	1	MAV_0_RATE	0	6
+1	1	SDLOG_MODE	1	6
+1	1	IMU_GYRO_CAL_EN	0	6

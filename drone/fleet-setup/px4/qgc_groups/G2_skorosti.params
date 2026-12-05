@@ -1,0 +1,18 @@
+# Второй дрон bumblebee-2503: группа настроек PX4 = значения 20EC (снимок 19.11 14:38). Подготовил чат 1, 19.11.2026. Ставит только владелец в QGC.
+# Vehicle-Id Component-Id Name Value Type
+1	1	MPC_ACC_HOR	1	9
+1	1	MPC_JERK_MAX	1.5	9
+1	1	MPC_LAND_SPEED	0.3	9
+1	1	MPC_TKO_SPEED	0.8	9
+1	1	MPC_VEL_MANUAL	0.25	9
+1	1	MPC_XY_CRUISE	0.2	9
+1	1	MPC_XY_P	0.25	9
+1	1	MPC_XY_VEL_D_ACC	0.05	9
+1	1	MPC_XY_VEL_I_ACC	0.1	9
+1	1	MPC_XY_VEL_MAX	0.25	9
+1	1	MPC_XY_VEL_P_ACC	1.2	9
+1	1	MPC_YAWRAUTO_MAX	30	9
+1	1	MPC_Z_VEL_MAX_DN	0.4	9
+1	1	MPC_Z_VEL_MAX_UP	1	9
+1	1	MPC_Z_V_AUTO_DN	0.4	9
+1	1	MPC_Z_V_AUTO_UP	1	9

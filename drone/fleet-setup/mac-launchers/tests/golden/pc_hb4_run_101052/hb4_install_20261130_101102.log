@@ -1,0 +1,3 @@
+﻿2026-11-30T10:11:02 hb4_install_20261130_101102 (пакет drone_pkg_hb4_e6b1_20261130, третий дрон bumblebee-e6b1 lb@192.0.2.21 из target.conf), ПК DESKTOP-PC
+Файлы пакета pi/hb_shell.py и pi/hb4.sh совпали с SHA256SUMS.txt.
+СТОП (код 4): разрешение gates\HB4_E6B1_APPROVED.txt не годится: в журнале 80 hb4_check_20261130_100001.log нет «# VERDICT OK_FOR_INSTALL». Ничего не сделано.

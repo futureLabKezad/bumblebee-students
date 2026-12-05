@@ -1,0 +1,2 @@
+RESULT rolled_back
+HB4_DONE rollback 0

@@ -1,0 +1,7 @@
+HB4_HOST bumblebee-e6b1
+HB4_MODE read
+HB_RATE 1.00 n=7 window=6.0
+HB_ARMED 0
+HB_MODE 6.0
+RESULT refused: the PX4 shell does not answer
+HB4_DONE read 4

@@ -1,0 +1,5 @@
+﻿2026-11-30T09:47:40 bb_mission_generate_20261130_094740 (пакет drone_pkg_bb_mission_030_e6b1_20261130, bb_mission 0.3.0, дрон bumblebee-e6b1), ПК DESKTOP-PC
+Пакет равен SHA256SUMS.txt. sha256 этого файла: d2a690ea6a9dd95cf045a0a42b0e04248a8790a9059e07464bab5b1e49d5d91c
+Файлы для дрона равны payload\MANIFEST: 23 файлов. sha256 MANIFEST: eec03a798f118fdbe896cd640879bcce3d5f8fdd4ed60d22bd4bb4452aa43487
+Режим generate: к дрону не обращался. Скрипты: C:\Users\User\Documents\Claude local\drone_pkg_bb_mission_030_e6b1_20261130\work\gen_pi_20261130_094739\bb_mission_generate_20261130_094740.check.generated.sh ; C:\Users\User\Documents\Claude local\drone_pkg_bb_mission_030_e6b1_20261130\work\gen_pi_20261130_094739\bb_mission_generate_20261130_094740.stage.generated.sh ; C:\Users\User\Documents\Claude local\drone_pkg_bb_mission_030_e6b1_20261130\work\gen_pi_20261130_094739\bb_mission_generate_20261130_094740.rollback.sh
+STAMP=20261130_094740 WANT=eec03a798f118fdbe896cd640879bcce3d5f8fdd4ed60d22bd4bb4452aa43487

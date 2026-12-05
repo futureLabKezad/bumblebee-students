@@ -1,0 +1,10 @@
+HB4_HOST bumblebee-e6b1
+HB4_MODE read
+HB_RATE 1.00 n=7 window=6.0
+HB_ARMED 0
+HB_MODE 6.0
+BOARD PX4_FMU_V6C
+PI_LINK_DEV none
+EXTRAS absent
+RESULT read
+HB4_DONE read 0
