@@ -5,20 +5,20 @@ case "$(hostname)" in bumblebee-20ec|bumblebee-2503) echo "STOP: hostname is $(h
 # Читает: состояние службы, суммы файла службы и ros_watchdog.py, строки настроек CHECK_S/FAIL_S, переменные BB_WD_* в службе, счёт строк
 # rosbridge в /tmp/bumblebee.log за последние 3000 строк. Ничего не пишет, служб не трогает, sudo не нужен.
 set -u
-exec < /dev/null
+# stdin не закрываем целиком: скрипт приходит через stdin (bash -s) и обрезался бы; stdin закрыт у каждой команды отдельно
 U=/etc/systemd/system/bumblebee-ros-watchdog.service
 F=/home/lb/ros2_ws/src/bumblebee/scripts/ros_watchdog.py
 echo "WD_HOST $(hostname)"
 echo "WD_UPTIME_S $(cut -d' ' -f1 /proc/uptime)"
-echo "WD_SVC active=$(systemctl is-active bumblebee-ros-watchdog 2>/dev/null) enabled=$(systemctl is-enabled bumblebee-ros-watchdog 2>/dev/null)"
+echo "WD_SVC active=$(systemctl is-active bumblebee-ros-watchdog < /dev/null 2>/dev/null) enabled=$(systemctl is-enabled bumblebee-ros-watchdog < /dev/null 2>/dev/null)"
 for p in "$U" "$F"; do
   if [ -L "$p" ]; then echo "WD_FILE $p SYMLINK"
   elif [ -f "$p" ]; then echo "WD_FILE $p $(sha256sum "$p" | cut -c1-64) $(stat -c '%a %U:%G' "$p")"
   else echo "WD_FILE $p MISSING"; fi
 done
-echo "WD_EXEC $(systemctl show -p ExecStart --value bumblebee-ros-watchdog 2>/dev/null | head -c 300 | tr '\n' ' ')"
-echo "WD_ENV $(systemctl show -p Environment --value bumblebee-ros-watchdog 2>/dev/null | head -c 300 | tr '\n' ' ')"
-echo "WD_DROPIN $(systemctl show -p DropInPaths --value bumblebee-ros-watchdog 2>/dev/null | head -c 300)"
+echo "WD_EXEC $(systemctl show -p ExecStart --value bumblebee-ros-watchdog < /dev/null 2>/dev/null | head -c 300 | tr '\n' ' ')"
+echo "WD_ENV $(systemctl show -p Environment --value bumblebee-ros-watchdog < /dev/null 2>/dev/null | head -c 300 | tr '\n' ' ')"
+echo "WD_DROPIN $(systemctl show -p DropInPaths --value bumblebee-ros-watchdog < /dev/null 2>/dev/null | head -c 300)"
 grep -n -E '^(CHECK_S|FAIL_S|BACKOFF_S) *=' "$F" 2>/dev/null | head -5 | cut -c1-160 | sed 's/^/WD_CONST /'
 L=/tmp/bumblebee.log
 if [ -r "$L" ]; then
