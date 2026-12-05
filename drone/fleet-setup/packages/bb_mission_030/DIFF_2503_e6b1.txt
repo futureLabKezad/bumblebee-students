@@ -1,0 +1,322 @@
+DIFF_2503_e6b1.txt (Claude, 24.11.2026): drone_pkg_bb_mission_20261123 (2503) -> drone_pkg_bb_mission_e6b1_20261124 (e6b1).
+Outside work\: changed 17, added 2: lib\bb_common_e6b1.ps1 (= renamed lib\bb_common_2503.ps1) and this file, removed 1 (the old lib name).
+payload\MANIFEST and SHA256SUMS.txt are regenerated (tools\make_manifest.py, tools\make_sums.ps1); their diffs are not shown. README.md: new section and 4 lines (diff below).
+Changed: 
+60_sverka_bb_mission.cmd, 61_ustanovka_bb_mission.cmd, 62_otkat_bb_mission.cmd, gates\README.md, payload\bbm_install.sh, payload\bbm_root_install.sh, payload\MANIFEST, pi\bbm_check.sh, pi\bbm_rollback.sh, pi\bbm_stage.sh, README.md, run_bb_mission.ps1, tests\control_mutations.sh, tests\control_python.py, tests\test_launcher_verdicts.ps1, tests\test_pi_scripts.py, tools\fix_endings.ps1
+
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\60_sverka_bb_mission.cmd" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\60_sverka_bb_mission.cmd"
+index a6726fd..fadd721 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\60_sverka_bb_mission.cmd"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\60_sverka_bb_mission.cmd"	
+@@ -3 +3 @@ chcp 65001 >nul
+-echo ТОЛЬКО ЧТЕНИЕ (READ ONLY), второй дрон bumblebee-2503: стоит ли на дроне сервер заданий bb_mission 0.2.0 (приложение GCS, раздел Flight, порт 8766) и равен ли он этому пакету по sha256 каждого файла; его службы, порт, последние строки журнала, проверка песочницы; что за детектор и drone.py стоят. Файлы и службы дрона не меняет: без sudo, один запрос состояния к самому серверу. Что остаётся на дроне: чтение «взведён» идёт командой ros2 topic echo - она запускает вспомогательный процесс ros2 (daemon), если его нет, и пишет файл журнала в ~/.ros/log (как другие пускачи «только чтение» проекта). Моторы не нужны.
++echo ТОЛЬКО ЧТЕНИЕ (READ ONLY), третий дрон bumblebee-e6b1: стоит ли на дроне сервер заданий bb_mission 0.2.0 (приложение GCS, раздел Flight, порт 8766) и равен ли он этому пакету по sha256 каждого файла; его службы, порт, последние строки журнала, проверка песочницы; что за детектор и drone.py стоят. Файлы и службы дрона не меняет: без sudo, один запрос состояния к самому серверу. Что остаётся на дроне: чтение «взведён» идёт командой ros2 topic echo - она запускает вспомогательный процесс ros2 (daemon), если его нет, и пишет файл журнала в ~/.ros/log (как другие пускачи «только чтение» проекта). Моторы не нужны.
+@@ -8 +8 @@ if /i not "%COMPUTERNAME%"=="DESKTOP-PC" (set "MSG=это не тот ко
+-for %%F in (run_bb_mission.ps1 lib\bb_common_2503.ps1 lib\bb_mission_verdicts.ps1 pi\bbm_check.sh payload\MANIFEST SHA256SUMS.txt gates\BB_MISSION_PACKAGE.txt) do if not exist "%%F" (set "MSG=нет файла %%F рядом." & goto die)
++for %%F in (run_bb_mission.ps1 lib\bb_common_e6b1.ps1 lib\bb_mission_verdicts.ps1 pi\bbm_check.sh payload\MANIFEST SHA256SUMS.txt gates\BB_MISSION_PACKAGE.txt) do if not exist "%%F" (set "MSG=нет файла %%F рядом." & goto die)
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\61_ustanovka_bb_mission.cmd" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\61_ustanovka_bb_mission.cmd"
+index 17a92a0..8d3aae1 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\61_ustanovka_bb_mission.cmd"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\61_ustanovka_bb_mission.cmd"	
+@@ -3 +3 @@ chcp 65001 >nul
+-echo МЕНЯЕТ ДРОН (CHANGES DRONE), второй дрон bumblebee-2503. ЧТО: ставит сервер заданий bb_mission 0.2.0 - новая папка /opt/bb_mission, три новых файла служб в /etc/systemd/system (bb-mission.service, bb-mission-student.socket, bb-mission-student@.service), включает и запускает их; сервер слушает порт 8766 и хранит карты и журналы в /var/lib/bb_mission; перед этим кладёт файлы пакета в новую папку ~/bb_stage. ЗАЧЕМ: чтобы приложение GCS (раздел Flight) могло отправить на дрон карту меток и запустить программу полёта; сам сервер моторы не взводит - программа запускается только после проверок и подтверждения человека в приложении. Файлы стека (ros2_ws, bench_ws, start_bumblebee.sh), PX4, Wi-Fi не трогает; ничего не перезаписывает - если что-то из пакета уже стоит, откажет. КАК ВЕРНУТЬ: 62_otkat_bb_mission.cmd этой папки (службы выключит, файлы перенесёт в /var/backups на дроне). Нужен пароль sudo - вводите только вы. Claude его не запускает; запускает владелец, только после своего «да».
++echo МЕНЯЕТ ДРОН (CHANGES DRONE), третий дрон bumblebee-e6b1. ЧТО: ставит сервер заданий bb_mission 0.2.0 - новая папка /opt/bb_mission, три новых файла служб в /etc/systemd/system (bb-mission.service, bb-mission-student.socket, bb-mission-student@.service), включает и запускает их; сервер слушает порт 8766 и хранит карты и журналы в /var/lib/bb_mission; перед этим кладёт файлы пакета в новую папку ~/bb_stage. ЗАЧЕМ: чтобы приложение GCS (раздел Flight) могло отправить на дрон карту меток и запустить программу полёта; сам сервер моторы не взводит - программа запускается только после проверок и подтверждения человека в приложении. Файлы стека (ros2_ws, bench_ws, start_bumblebee.sh), PX4, Wi-Fi не трогает; ничего не перезаписывает - если что-то из пакета уже стоит, откажет. КАК ВЕРНУТЬ: 62_otkat_bb_mission.cmd этой папки (службы выключит, файлы перенесёт в /var/backups на дроне). Нужен пароль sudo - вводите только вы. Claude его не запускает; запускает владелец, только после своего «да».
+@@ -8 +8 @@ if /i not "%COMPUTERNAME%"=="DESKTOP-PC" (set "MSG=это не тот ко
+-for %%F in (run_bb_mission.ps1 lib\bb_common_2503.ps1 lib\bb_mission_verdicts.ps1 SHA256SUMS.txt pi\bbm_check.sh pi\bbm_stage.sh pi\bbm_rollback.sh payload\MANIFEST payload\bbm_install.sh payload\bbm_root_install.sh) do if not exist "%%F" (set "MSG=нет файла %%F рядом." & goto die)
++for %%F in (run_bb_mission.ps1 lib\bb_common_e6b1.ps1 lib\bb_mission_verdicts.ps1 SHA256SUMS.txt pi\bbm_check.sh pi\bbm_stage.sh pi\bbm_rollback.sh payload\MANIFEST payload\bbm_install.sh payload\bbm_root_install.sh) do if not exist "%%F" (set "MSG=нет файла %%F рядом." & goto die)
+@@ -14 +14 @@ set "A1="
+-set /p "A1=1 из 2. Второй дрон стоит на столе или на полу, НЕ взведён, винты СНЯТЫ. Наберите STOIT и Enter: "
++set /p "A1=1 из 2. Третий дрон стоит на столе или на полу, НЕ взведён, винты СНЯТЫ. Наберите STOIT и Enter: "
+@@ -17 +17 @@ set "A2="
+-set /p "A2=2 из 2. Ставить сервер заданий на bumblebee-2503 (около двух минут, спросит пароль sudo). Наберите MISSION и Enter: "
++set /p "A2=2 из 2. Ставить сервер заданий на bumblebee-e6b1 (около двух минут, спросит пароль sudo). Наберите MISSION и Enter: "
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\62_otkat_bb_mission.cmd" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\62_otkat_bb_mission.cmd"
+index 8759e3b..92494d1 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\62_otkat_bb_mission.cmd"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\62_otkat_bb_mission.cmd"	
+@@ -3 +3 @@ chcp 65001 >nul
+-echo МЕНЯЕТ ДРОН (CHANGES DRONE), второй дрон bumblebee-2503. ЧТО: откат установки 61 - останавливает и выключает службы bb-mission.service и bb-mission-student.socket, ПЕРЕНОСИТ (не удаляет) /opt/bb_mission и три файла служб в /var/backups/bb_mission_rollback_метка на дроне. Данные (карты, журналы заданий) остаются в /var/lib/bb_mission. Работает и после установки, оборванной на середине. ЗАЧЕМ: вернуть дрон в состояние до установки сервера заданий. Файлы стека, PX4, Wi-Fi не трогает. КАК ВЕРНУТЬ СЕРВЕР: снова 61_ustanovka_bb_mission.cmd. Если нельзя прочитать, что дрон НЕ взведён (для этого должен работать стек), - откажет. Нужен пароль sudo - вводите только вы. Claude его не запускает.
++echo МЕНЯЕТ ДРОН (CHANGES DRONE), третий дрон bumblebee-e6b1. ЧТО: откат установки 61 - останавливает и выключает службы bb-mission.service и bb-mission-student.socket, ПЕРЕНОСИТ (не удаляет) /opt/bb_mission и три файла служб в /var/backups/bb_mission_rollback_метка на дроне. Данные (карты, журналы заданий) остаются в /var/lib/bb_mission. Работает и после установки, оборванной на середине. ЗАЧЕМ: вернуть дрон в состояние до установки сервера заданий. Файлы стека, PX4, Wi-Fi не трогает. КАК ВЕРНУТЬ СЕРВЕР: снова 61_ustanovka_bb_mission.cmd. Если нельзя прочитать, что дрон НЕ взведён (для этого должен работать стек), - откажет. Нужен пароль sudo - вводите только вы. Claude его не запускает.
+@@ -8 +8 @@ if /i not "%COMPUTERNAME%"=="DESKTOP-PC" (set "MSG=это не тот ко
+-for %%F in (run_bb_mission.ps1 lib\bb_common_2503.ps1 lib\bb_mission_verdicts.ps1 SHA256SUMS.txt pi\bbm_check.sh pi\bbm_rollback.sh payload\MANIFEST gates\BB_MISSION_PACKAGE.txt) do if not exist "%%F" (set "MSG=нет файла %%F рядом." & goto die)
++for %%F in (run_bb_mission.ps1 lib\bb_common_e6b1.ps1 lib\bb_mission_verdicts.ps1 SHA256SUMS.txt pi\bbm_check.sh pi\bbm_rollback.sh payload\MANIFEST gates\BB_MISSION_PACKAGE.txt) do if not exist "%%F" (set "MSG=нет файла %%F рядом." & goto die)
+@@ -12 +12 @@ set "A1="
+-set /p "A1=1 из 2. Второй дрон стоит на столе или на полу, НЕ взведён, винты СНЯТЫ, программа из приложения не запущена. Наберите STOIT и Enter: "
++set /p "A1=1 из 2. Третий дрон стоит на столе или на полу, НЕ взведён, винты СНЯТЫ, программа из приложения не запущена. Наберите STOIT и Enter: "
+@@ -15 +15 @@ set "A2="
+-set /p "A2=2 из 2. Снять сервер заданий с bumblebee-2503 (до двух минут, спросит пароль sudo). Наберите OTKAT и Enter: "
++set /p "A2=2 из 2. Снять сервер заданий с bumblebee-e6b1 (до двух минут, спросит пароль sudo). Наберите OTKAT и Enter: "
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\gates\\README.md" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\gates\\README.md"
+index c391a43..2545b6d 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\gates\\README.md"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\gates\\README.md"	
+@@ -1 +1 @@
+-# gates — разрешение на установку сервера заданий bb_mission 0.2.0 на bumblebee-2503
++# gates — разрешение на установку сервера заданий bb_mission 0.2.0 на bumblebee-e6b1 (третий дрон)
+@@ -29 +29 @@
+-1. владелец сказал «да» на установку сервера заданий на второй дрон (правила 2, 5, 16);
++1. владелец сказал «да» на установку сервера заданий на третий дрон bumblebee-e6b1 (правила 2, 5, 16);
+@@ -40 +40 @@
+-ДРОН=bumblebee-2503
++ДРОН=bumblebee-e6b1
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\payload\\bbm_install.sh" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\payload\\bbm_install.sh"
+index bb70d27..c27d390 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\payload\\bbm_install.sh"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\payload\\bbm_install.sh"	
+@@ -2 +2 @@
+-# CHANGES DRONE (through sudo). Package bb_mission 0.2.0 (23.11.2026), drone bumblebee-2503 only.
++# CHANGES DRONE (through sudo). Package bb_mission 0.2.0 (23.11.2026), drone bumblebee-e6b1 only.
+@@ -5 +5 @@
+-# Checks (nothing changed yet): this is the second drone; the staged files are the approved
++# Checks (nothing changed yet): this is the third drone (bumblebee-e6b1); the staged files are the approved
+@@ -22 +22 @@ fi
+-[ "$HN" = bumblebee-2503 ] && [ "$MC" = 88:a2:9e:57:25:03 ] || { echo "BBM_STOP wrong_host name=$HN"; exit 4; }
++[ "$HN" = bumblebee-e6b1 ] && [ "$MC" = 2c:cf:67:d7:e6:b1 ] || { echo "BBM_STOP wrong_host name=$HN"; exit 4; }
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\payload\\bbm_root_install.sh" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\payload\\bbm_root_install.sh"
+index 7216268..12cd7f9 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\payload\\bbm_root_install.sh"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\payload\\bbm_root_install.sh"	
+@@ -2 +2 @@
+-# CHANGES DRONE, as root. Package bb_mission 0.2.0 (23.11.2026), drone bumblebee-2503 only.
++# CHANGES DRONE, as root. Package bb_mission 0.2.0 (23.11.2026), drone bumblebee-e6b1 only.
+@@ -33 +33 @@ fi
+-[ "$HN" = bumblebee-2503 ] && [ "$MC" = 88:a2:9e:57:25:03 ] || stop "wrong_host name=$HN"
++[ "$HN" = bumblebee-e6b1 ] && [ "$MC" = 2c:cf:67:d7:e6:b1 ] || stop "wrong_host name=$HN"
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\pi\\bbm_check.sh" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\pi\\bbm_check.sh"
+index 7da7c1c..ec7ed39 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\pi\\bbm_check.sh"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\pi\\bbm_check.sh"	
+@@ -2 +2 @@
+-# READ ONLY. Package bb_mission 0.2.0 (23.11.2026), drone bumblebee-2503 only.
++# READ ONLY. Package bb_mission 0.2.0 (23.11.2026), drone bumblebee-e6b1 only.
+@@ -22 +22 @@ fi
+-[ "$HN" = bumblebee-2503 ] && [ "$MC" = 88:a2:9e:57:25:03 ] || { echo "BBM_STOP wrong_host name=$HN"; exit 4; }
++[ "$HN" = bumblebee-e6b1 ] && [ "$MC" = 2c:cf:67:d7:e6:b1 ] || { echo "BBM_STOP wrong_host name=$HN"; exit 4; }
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\pi\\bbm_rollback.sh" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\pi\\bbm_rollback.sh"
+index 874d2b9..a171949 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\pi\\bbm_rollback.sh"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\pi\\bbm_rollback.sh"	
+@@ -1 +1 @@
+-# CHANGES DRONE (through sudo). Package bb_mission 0.2.0 (23.11.2026), drone bumblebee-2503 only.
++# CHANGES DRONE (through sudo). Package bb_mission 0.2.0 (23.11.2026), drone bumblebee-e6b1 only.
+@@ -20 +20 @@ fi
+-[ "$HN" = bumblebee-2503 ] && [ "$MC" = 88:a2:9e:57:25:03 ] || { echo "BBM_STOP wrong_host name=$HN"; exit 4; }
++[ "$HN" = bumblebee-e6b1 ] && [ "$MC" = 2c:cf:67:d7:e6:b1 ] || { echo "BBM_STOP wrong_host name=$HN"; exit 4; }
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\pi\\bbm_stage.sh" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\pi\\bbm_stage.sh"
+index 6abcadd..ba207a4 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\pi\\bbm_stage.sh"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\pi\\bbm_stage.sh"	
+@@ -2 +2 @@
+-# CHANGES DRONE: only ONE NEW folder in lb's home. Package bb_mission 0.2.0 (23.11.2026), bumblebee-2503 only.
++# CHANGES DRONE: only ONE NEW folder in lb's home. Package bb_mission 0.2.0 (23.11.2026), bumblebee-e6b1 only.
+@@ -4 +4 @@
+-# What: checks first (second drone, NOT armed, nothing of the package installed, the flight
++# What: checks first (third drone, NOT armed, nothing of the package installed, the flight
+@@ -21 +21 @@ fi
+-[ "$HN" = bumblebee-2503 ] && [ "$MC" = 88:a2:9e:57:25:03 ] || { echo "BBM_STOP wrong_host name=$HN"; exit 4; }
++[ "$HN" = bumblebee-e6b1 ] && [ "$MC" = 2c:cf:67:d7:e6:b1 ] || { echo "BBM_STOP wrong_host name=$HN"; exit 4; }
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\README.md" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\README.md"
+index 05ad014..35c4b03 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\README.md"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\README.md"	
+@@ -1 +1 @@
+-# Пакет сервера заданий bb_mission 0.2.0 для второго дрона bumblebee-2503 — 23.11.2026
++# Пакет сервера заданий bb_mission 0.2.0 для ТРЕТЬЕГО дрона bumblebee-e6b1 — 24.11.2026 (перенацелен с пакета для 2503 от 23.11)
+@@ -3 +3 @@
+-Задача Б3 плана `ПЛАН_ДОДЕЛКИ_ПОСЛЕ_СБРОСА_20261121.md` (шаг 9 плана GCS). Чат «GCS».
++Задача Б3 плана `ПЛАН_ДОДЕЛКИ_ПОСЛЕ_СБРОСА_20261121.md` (шаг 9 плана GCS). Чат «GCS»; перенацеливание на e6b1 — чат «Устойчивость позы jd2» по заданию чата 1 (24.11).
+@@ -6,0 +7,62 @@
++## Перенацеливание на третий дрон bumblebee-e6b1 (24.11.2026)
++
++**Основа:** `drone_pkg_bb_mission_20261123` — пакет для 2503, четыре независимые проверки (`review\`, REVIEW4: 0 критичных, 0 серьёзных, мелочь s1). Его SHA256SUMS.txt — `42dc1360…`, MANIFEST — `ec062748…`. Исходная папка не менялась.
++
++**Цель:**
++- имя `bumblebee-e6b1`, MAC `2c:cf:67:d7:e6:b1`; адрес-подсказка 192.0.2.21, ищется по MAC.
++- machine-id 00000000… скрипты не проверяют: проверяются имя и MAC, как в пакете для 2503.
++- ROS-домен 6. Он не зашит: сервер берёт домен из окружения стека, `start_bb_mission.sh`.
++
++**Что изменено (только цель).** Список замен и полный дифф — `DIFF_2503_e6b1.txt`.
++- `lib\bb_common_2503.ps1` переименован в `lib\bb_common_e6b1.ps1`:
++  - имя, MAC и адрес-подсказка e6b1;
++  - адрес 2503 (.72) добавлен к «не трогаем никогда» рядом с 20EC (.26): поиск по сети пропускает .26 и .72;
++  - функция поиска — `BB-FindDroneE6b1`.
++- `run_bb_mission.ps1`: имя lib и функции, тексты «третий дрон»; найденный адрес .26 или .72 — отказ.
++- `60/61/62_*.cmd`: первая строка и вопросы называют третий дрон bumblebee-e6b1; имя lib.
++- Скрипты Pi `pi\bbm_check.sh`, `bbm_stage.sh`, `bbm_rollback.sh`, `payload\bbm_install.sh`, `bbm_root_install.sh`: проверка имени и MAC — e6b1; шапки.
++- `gates\README.md`: `ДРОН=bumblebee-e6b1`.
++- Тесты:
++  - имя и MAC e6b1;
++  - отказ на чужой дрон: добавлены имя и MAC 2503, к прежним 20EC;
++  - разрешение с `ДРОН=bumblebee-2503` — отказ;
++  - в пускаче нет адреса .72;
++  - lib называет .72 только для обхода.
++- Контроль: новый пункт для s1 в `tests\control_python.py`.
++- `payload\MANIFEST` и `SHA256SUMS.txt` пересчитаны: в payload изменились два скрипта установки.
++
++**Код сервера `payload\opt\` — байт в байт как в проверенном пакете.** В `bb_mission\__init__.py` в описании осталось «the package for drone bumblebee-2503». Не правил, чтобы код сервера остался тем же, что проверялся.
++
++**Отказ на 20EC и 2503.** Каждый скрипт на Pi сверяет ровно имя и MAC e6b1: на 20EC и 2503 — `BBM_STOP wrong_host`, код 4. Тест проверяет оба дрона. Пускач на ПК к адресам .26 и .72 не обращается.
++
++**Детектор на e6b1 — В1.1m3** (`aruco_detect.py` 5eb50c07, установлен 24.11 14:38). Сверено 24.11:
++- `detector_reload.canonical_sha` сервера и `canonical_sha` В1.1m3 одинаковы по AST. Значит, `sha` карты сервер и детектор считают одинаково.
++- Правила `check_rows` и `decide` те же. Отличаются только тексты сообщений — перевод на английский.
++- Ответ В1.1m3 «нет связи … ждёт связи» сервер понимает как «ждёт» (`mission_server.py:215`).
++
++**Камера r2m_cam** на e6b1: сервер заданий камеру не трогает.
++
++**Мелочь s1 (REVIEW4).** Строка печати длиннее 256 КБ подвешивала задание.
++- Исправлено в исходном пакете после REVIEW4, одной строкой: `broker.py:398` — правило «выбросить строку без конца» теперь срабатывает на READ_LIMIT. Ровно так советовала REVIEW4.
++- Тест — `test_landing.LikeDronePy.test_R2_one_very_long_print_line_does_not_hang_the_run`.
++- 24.11 добавлен контроль: если вернуть старое правило «1 МБ», тест обязан упасть.
++- Закрытие s1 подтверждает независимая проверка этой папки.
++
++**Открыто (e6b1):**
++- Калибровка камеры (K) на карте e6b1 — от 20EC; своя калибровка e6b1 не делалась. Нужна для карты «меток в кадре» в приложении. Не исправлено, отдельная задача.
++- Перед полётом из приложения нужно всё из REVIEW4:
++  - Gazebo с настоящим `drone.py`, время посадки против «Стоп» 15 + 5 с;
++  - «student sandbox: OK» на дроне;
++  - PIN;
++  - слово владельца на полёт.
++- В1.1m3 не сдал Gazebo С6 и стоит по исключению.
++- `review\` — проверки пакета для 2503 (история). Проверка перенацеливания — в отдельной папке, путь назовёт чат 1 в закреплении.
++
++**Порядок для e6b1:**
++0. Чат 1 пишет `gates\BB_MISSION_PACKAGE.txt` (после независимой проверки этой папки).
++1. `60` — сверка, только чтение, ожидается «НЕ СТОИТ».
++2. Чат 1 пишет `gates\BB_MISSION_APPROVED.txt` с `ДРОН=bumblebee-e6b1` — после «да» владельца.
++3. `61` — установка, МЕНЯЕТ ДРОН. Пароль sudo вводит владелец.
++4. 09/15 набора `bench_kit_20261124_r17e_e6b1`.
++5. `62` — откат в любой момент, когда дрон не взведён и стек работает.
++
+@@ -44 +106 @@
+-Перед изменениями скрипты проверяют: имя `bumblebee-2503` и MAC; дрон **не взведён** — читается дважды, до и после
++Перед изменениями скрипты проверяют: имя `bumblebee-e6b1` и MAC `2c:cf:67:d7:e6:b1`; дрон **не взведён** — читается дважды, до и после
+@@ -58 +120 @@
+-4. Потом сверки стека 09/15 под 2503 (их ведёт чат 1).
++4. Потом сверки стека 09/15 набора `bench_kit_20261124_r17e_e6b1` (их ведёт чат 1).
+@@ -155 +217 @@ received 0 map messages»), приложение получит «the detector o
+-- Калибровка камеры второго дрона для карты «меток в кадре» в приложении — Б7.
++- Калибровка камеры третьего дрона e6b1 (сейчас K на карте от 20EC) для карты «меток в кадре» в приложении — отдельная задача (как Б7 для 2503).
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\run_bb_mission.ps1" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\run_bb_mission.ps1"
+index 1c85818..9db8c6c 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\run_bb_mission.ps1"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\run_bb_mission.ps1"	
+@@ -1 +1 @@
+-﻿# run_bb_mission.ps1 (Claude, чат GCS, 23.11.2026, пакет drone_pkg_bb_mission_20261123) - сервер заданий bb_mission 0.2.0 для ВТОРОГО дрона bumblebee-2503.
++﻿# run_bb_mission.ps1 (Claude, чат GCS, 23.11.2026, пакет drone_pkg_bb_mission_20261123) - сервер заданий bb_mission 0.2.0 для ТРЕТЬЕГО дрона bumblebee-e6b1 (24.11.2026: перенацелен с пакета для 2503, отличия - только цель).
+@@ -11 +11 @@
+-# Дрон ищется по MAC 88-A2-9E-57-25-03; к адресу первого дрона 20EC пускач не обращается никак (ни ping, ни ssh); имя и MAC проверяет ещё и каждый скрипт на Pi.
++# Дрон ищется по MAC 2C-CF-67-D7-E6-B1; к адресам 20EC и 2503 пускач не обращается никак (ни ping, ни ssh); имя и MAC проверяет ещё и каждый скрипт на Pi.
+@@ -21 +21 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+-. (Join-Path $here 'lib\bb_common_2503.ps1')
++. (Join-Path $here 'lib\bb_common_e6b1.ps1')
+@@ -129 +129 @@ if ($Mode -eq 'install') {
+-# ---- связь: именно bumblebee-2503 ----
++# ---- связь: именно bumblebee-e6b1 ----
+@@ -131,4 +131,4 @@ $ssh = BB-FindSsh
+-Say ('Ищу второй дрон по MAC ' + $script:BB_DroneMac + ' (до 2 минут) ...')
+-$ip = BB-FindDrone2503 2
+-if (-not $ip) { Fail 'второй дрон не найден в сети за 2 минуты (включён? в сети лаборатории?). Ничего не сделано.' 4 }
+-if ($ip -eq $script:BB_Ip20EC) { Fail 'найденный адрес - адрес первого дрона. Ничего не сделано.' 4 }
++Say ('Ищу третий дрон по MAC ' + $script:BB_DroneMac + ' (до 2 минут) ...')
++$ip = BB-FindDroneE6b1 2
++if (-not $ip) { Fail 'третий дрон не найден в сети за 2 минуты (включён? в сети лаборатории?). Ничего не сделано.' 4 }
++if ($ip -eq $script:BB_Ip20EC -or $ip -eq $script:BB_Ip2503) { Fail 'найденный адрес - адрес 20EC или 2503. Ничего не сделано.' 4 }
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\tests\\control_mutations.sh" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\tests\\control_mutations.sh"
+index fd70380..1502d12 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\tests\\control_mutations.sh"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\tests\\control_mutations.sh"	
+@@ -25 +25 @@ mutate() {      # mutate <what> <file suffix> <sed program> <test that must fail
+-mutate "rollback: no host check" ".rollback.sh" 's/^\[ "\$HN" = bumblebee-2503 \].*$/true/' test_another_drone_is_refused_by_every_script
++mutate "rollback: no host check" ".rollback.sh" 's/^\[ "\$HN" = bumblebee-e6b1 \].*$/true/' test_another_drone_is_refused_by_every_script
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\tests\\control_python.py" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\tests\\control_python.py"
+index 6bbfff4..2abbfc4 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\tests\\control_python.py"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\tests\\control_python.py"	
+@@ -69,0 +70,3 @@ CONTROLS = [
++    ('s1 (review 4) a print line over READ_LIMIT without an end hangs the run (old 1 MB drop rule back)', 'broker.py',
++     "            if len(bufs[fd]) >= READ_LIMIT and b'\\n' not in bufs[fd]:", "            if len(bufs[fd]) > 1024 * 1024 and b'\\n' not in bufs[fd]:",
++     'test_landing.LikeDronePy.test_R2_one_very_long_print_line_does_not_hang_the_run'),
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\tests\\test_launcher_verdicts.ps1" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\tests\\test_launcher_verdicts.ps1"
+index 27217fc..87db175 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\tests\\test_launcher_verdicts.ps1"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\tests\\test_launcher_verdicts.ps1"	
+@@ -14 +14 @@ function Raw([string]$state, [string]$server = 'active=active enabled=enabled',
+-    return (@("BBM_HOST bumblebee-2503", "BBM_UNIT bb-mission.service $server", "BBM_UNIT bb-mission-student.socket $door", "BBM_PORT_8766 $port",
++    return (@("BBM_HOST bumblebee-e6b1", "BBM_UNIT bb-mission.service $server", "BBM_UNIT bb-mission-student.socket $door", "BBM_PORT_8766 $port",
+@@ -71,2 +71,2 @@ $S = ('c' * 64)
+-$good = @('ШАГ=61', 'ДАТА=23.11.2026 12:00', 'ДРОН=bumblebee-2503', "MANIFEST_SHA256=$W", "ПАКЕТ_SHA256SUMS=$S", 'СЛОВА_ВЛАДЕЛЬЦА=да', 'НЕЗАВИСИМАЯ_ПРОВЕРКА=review\REVIEW.md', 'СОЗДАЛ=чат 1')
+-function Gate([string[]]$lines) { return (BBM-GateProblems $lines 'bumblebee-2503' $W $S) }
++$good = @('ШАГ=61', 'ДАТА=23.11.2026 12:00', 'ДРОН=bumblebee-e6b1', "MANIFEST_SHA256=$W", "ПАКЕТ_SHA256SUMS=$S", 'СЛОВА_ВЛАДЕЛЬЦА=да', 'НЕЗАВИСИМАЯ_ПРОВЕРКА=review\REVIEW.md', 'СОЗДАЛ=чат 1')
++function Gate([string[]]$lines) { return (BBM-GateProblems $lines 'bumblebee-e6b1' $W $S) }
+@@ -76 +76,2 @@ foreach ($c in @(
+-        @{ n = 'the first drone'; from = 'ДРОН=bumblebee-2503'; to = 'ДРОН=bumblebee-20ec' },
++        @{ n = 'the first drone'; from = 'ДРОН=bumblebee-e6b1'; to = 'ДРОН=bumblebee-20ec' },
++        @{ n = 'the second drone'; from = 'ДРОН=bumblebee-e6b1'; to = 'ДРОН=bumblebee-2503' },
+@@ -130 +131 @@ $ps = [IO.File]::ReadAllText((Join-Path $root 'run_bb_mission.ps1'))
+-$lib = [IO.File]::ReadAllText((Join-Path $root 'lib\bb_common_2503.ps1'))
++$lib = [IO.File]::ReadAllText((Join-Path $root 'lib\bb_common_e6b1.ps1'))
+@@ -132 +133,3 @@ Check (-not $ps.Contains('192.0.2.26')) 'run_bb_mission.ps1 does not contain
+-Check ($lib.Contains("Where-Object { `$_ -ne 26 }")) 'the search by MAC skips .26'
++Check (-not $ps.Contains('192.0.2.72')) 'run_bb_mission.ps1 does not contain the address of 2503'
++Check ($lib.Contains("Where-Object { `$_ -ne 26 -and `$_ -ne 72 }")) 'the search by MAC skips .26 and .72'
++Check ($lib.Contains("`$script:BB_DroneName = 'bumblebee-e6b1'") -and $lib.Contains("`$script:BB_DroneMac = '2C-CF-67-D7-E6-B1'")) 'the target is bumblebee-e6b1 by name and MAC'
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\tests\\test_pi_scripts.py" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\tests\\test_pi_scripts.py"
+index 4fe39ef..66903df 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\tests\\test_pi_scripts.py"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\tests\\test_pi_scripts.py"	
+@@ -96,2 +96,2 @@ class Root:
+-        self.put('hostname', 'bumblebee-2503\n')
+-        self.put('mac', '88:a2:9e:57:25:03\n')
++        self.put('hostname', 'bumblebee-e6b1\n')
++        self.put('mac', '2c:cf:67:d7:e6:b1\n')
+@@ -218 +218 @@ class PiScripts(unittest.TestCase):
+-        for name, text in (('hostname', 'bumblebee-20ec\n'), ('mac', '88:a2:9e:57:20:ec\n')):
++        for name, text in (('hostname', 'bumblebee-20ec\n'), ('mac', '88:a2:9e:57:20:ec\n'), ('hostname', 'bumblebee-2503\n'), ('mac', '88:a2:9e:57:25:03\n')):
+@@ -403 +403 @@ class Launchers(unittest.TestCase):
+-            self.assertIn('bumblebee-2503', lines[2])
++            self.assertIn('bumblebee-e6b1', lines[2])
+@@ -411 +411 @@ class Launchers(unittest.TestCase):
+-        for name in ('run_bb_mission.ps1', 'lib/bb_common_2503.ps1'):
++        for name in ('run_bb_mission.ps1', 'lib/bb_common_e6b1.ps1'):
+@@ -414 +414 @@ class Launchers(unittest.TestCase):
+-        with open(os.path.join(PKG, 'lib/bb_common_2503.ps1'), encoding='utf-8-sig') as f:
++        with open(os.path.join(PKG, 'lib/bb_common_e6b1.ps1'), encoding='utf-8-sig') as f:
+@@ -416,0 +417 @@ class Launchers(unittest.TestCase):
++        self.assertIn("'192.0.2.72'", lib)                                  # 2503: named only to be avoided
+@@ -419,0 +421 @@ class Launchers(unittest.TestCase):
++        self.assertNotIn('192.0.2.72', ps)
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\tools\\fix_endings.ps1" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\tools\\fix_endings.ps1"
+index 7ba5674..64d4c21 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\tools\\fix_endings.ps1"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\tools\\fix_endings.ps1"	
+@@ -25 +25 @@ Get-ChildItem -LiteralPath $root -Filter *.cmd -File | ForEach-Object { Set-Kind
+-foreach ($f in 'run_bb_mission.ps1', 'lib\bb_common_2503.ps1', 'lib\bb_mission_verdicts.ps1', 'tests\test_launcher_verdicts.ps1') { Set-Kind (Join-Path $root $f) 'CRLF' $true }
++foreach ($f in 'run_bb_mission.ps1', 'lib\bb_common_e6b1.ps1', 'lib\bb_mission_verdicts.ps1', 'tests\test_launcher_verdicts.ps1') { Set-Kind (Join-Path $root $f) 'CRLF' $true }
+diff --git "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\lib\\bb_common_2503.ps1" "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\lib\\bb_common_e6b1.ps1"
+index 054e36b..ca0198a 100644
+--- "a/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_20261123\\lib\\bb_common_2503.ps1"	
++++ "b/C:\\Users\\User\\Documents\\Claude local\\drone_pkg_bb_mission_e6b1_20261124\\lib\\bb_common_e6b1.ps1"	
+@@ -1 +1 @@
+-﻿# bb_common_2503.ps1 (Claude, чат GCS, 23.11.2026) - общие функции пускачей пакета bb_mission для ВТОРОГО дрона bumblebee-2503.
++﻿# bb_common_e6b1.ps1 (Claude, чат GCS, 23.11.2026; 24.11.2026 перенацелен на ТРЕТИЙ дрон, чат «Устойчивость позы jd2») - общие функции пускачей пакета bb_mission для ТРЕТЬЕГО дрона bumblebee-e6b1.
+@@ -5,3 +5,3 @@ $script:BB_ExpectPc = 'DESKTOP-PC'
+-$script:BB_DroneName = 'bumblebee-2503'
+-$script:BB_DroneMac = '88-A2-9E-57-25-03'
+-$script:BB_DroneIpHint = '192.0.2.72'      # где он был 19.11; адрес может смениться, поэтому ищем по MAC
++$script:BB_DroneName = 'bumblebee-e6b1'
++$script:BB_DroneMac = '2C-CF-67-D7-E6-B1'
++$script:BB_DroneIpHint = '192.0.2.21'      # где он был 24.11; адрес может смениться, поэтому ищем по MAC
+@@ -8,0 +9 @@ $script:BB_Ip20EC = '192.0.2.26'           # адрес первого дро
++$script:BB_Ip2503 = '192.0.2.72'           # адрес второго дрона: не трогаем никогда
+@@ -45,2 +46,2 @@ function BB-RunSsh($ssh, [string]$argLine, [string]$stdinPath, [string]$outPath,
+-# Ищет второй дрон по MAC (как пускач ключей 50/52): сначала прежний адрес, потом сеть 192.0.2.x БЕЗ адреса 20EC (.26). Только ping и таблица соседей ПК.
+-function BB-FindDrone2503([int]$minutes) {
++# Ищет третий дрон по MAC (как пускач ключей 50/52): сначала прежний адрес, потом сеть 192.0.2.x БЕЗ адресов 20EC (.26) и 2503 (.72). Только ping и таблица соседей ПК.
++function BB-FindDroneE6b1([int]$minutes) {
+@@ -51 +52 @@ function BB-FindDrone2503([int]$minutes) {
+-        else { 1..254 | Where-Object { $_ -ne 26 } | ForEach-Object { [void](New-Object Net.NetworkInformation.Ping).SendPingAsync("192.0.2.$_", 300) }; Start-Sleep -Seconds 4 }
++        else { 1..254 | Where-Object { $_ -ne 26 -and $_ -ne 72 } | ForEach-Object { [void](New-Object Net.NetworkInformation.Ping).SendPingAsync("192.0.2.$_", 300) }; Start-Sleep -Seconds 4 }
+@@ -55 +56 @@ function BB-FindDrone2503([int]$minutes) {
+-            if ($n.IPAddress -eq $script:BB_Ip20EC) { Write-Host ('ВНИМАНИЕ: второй дрон получил адрес 20EC (' + $script:BB_Ip20EC + ') - этот адрес не трогаю'); continue }
++            if ($n.IPAddress -eq $script:BB_Ip20EC -or $n.IPAddress -eq $script:BB_Ip2503) { Write-Host ('ВНИМАНИЕ: третий дрон получил адрес 20EC или 2503 (' + $n.IPAddress + ') - этот адрес не трогаю'); continue }

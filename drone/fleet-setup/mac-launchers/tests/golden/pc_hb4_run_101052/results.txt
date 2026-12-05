@@ -1,0 +1,49 @@
+﻿PASS G1 check -GenerateOnly: код 0, имя дрона в строке проверки (2 раза, метки нет), MODE=read, аргументы пакета, код консоли = pi\hb_shell.py байт в байт
+PASS G2 в сгенерированном скрипте нет команд записи вне hb_shell.py (ни echo >, ни mv, ни rm на Pi)
+PASS S1 install без подтверждения - код 4
+PASS S1 rollback без подтверждения - код 4
+PASS S1 install, подтверждение отката - код 4
+PASS S1 install без разрешения - код 4
+PASS W1 разрешение: ШАГ 71 - код 4
+PASS W1 разрешение: другая строка - код 4
+PASS W1 разрешение: другая плата - код 4
+PASS W1 разрешение: другой порт - код 4
+PASS W1 разрешение: нет ЧТЕНИЕ_80 - код 4
+PASS W1 разрешение: ЧТЕНИЕ_80 без OK_FOR_INSTALL - код 4
+PASS W1 разрешение: ЧТЕНИЕ_80 - нет файла - код 4
+PASS W1 разрешение: пустые слова владельца - код 4
+PASS W1 разрешение: СОЗДАЛ не чат 1 - код 4
+PASS W1 разрешение: другой IP - код 4
+PASS W2 годное разрешение: install -GenerateOnly - код 0, MODE=install
+PASS H1 hb_shell.py изменён (не как в SHA256SUMS.txt) - код 4
+PASS V1 check: плата и порт как в пакете, extras нет: код 0, вердикт OK_FOR_INSTALL
+PASS V1 check: другая плата: код 0, вердикт NOT_FOR_INSTALL
+PASS V1 check: порт не найден: код 0, вердикт NOT_FOR_INSTALL
+PASS V1 check: чужой extras: код 0, вердикт NOT_FOR_INSTALL
+PASS V1 check: строка уже стоит: код 0, вердикт ALREADY
+PASS V1 check: нет папки etc (81 создаст): код 0, вердикт OK_FOR_INSTALL
+PASS V1 check: ls и cat расходятся: код 0, вердикт NOT_FOR_INSTALL
+PASS V1 check: консоль не ответила: код 4, вердикт REFUSED
+PASS V1 check: нет HB4_DONE: код 4, вердикт UNKNOWN
+PASS V1 check: HB4_DONE другого режима: код 4, вердикт UNKNOWN
+PASS V1 after: стоит, 4 Гц: код 0, вердикт OK
+PASS V1 after: строка есть, частота 1 Гц (полётник не перезагружали и 81 не применил): код 5, вердикт NOT_OK
+PASS V1 after: строки нет: код 5, вердикт NOT_OK
+PASS V2 install: записано: код 0
+PASS V2 install: уже стоит: код 3
+PASS V2 install: отказ: код 4
+PASS V2 install: начато, итог не тот: код 6
+PASS V2 install: нет HB4_DONE - итог неизвестен: код 6
+PASS V3 rollback: перенесён: код 0
+PASS V3 rollback: нечего: код 3
+PASS V3 rollback: нет HB4_DONE: код 6
+PASS E1 сквозная 80: прочитано, ничего не изменено: код 0
+PASS E2 сквозная 81: extras.txt = строка, частота 4: код 0
+PASS E3 сквозная 83: стоит, ≈4 Гц: код 0
+PASS E3b сквозная 80 после 81: «уже стоит» (EXTRAS ours): код 0
+PASS E3c 80 после 81 (настоящий вывод сквозного 80 -> пускач -FromRaw): вердикт ALREADY
+PASS E4 сквозная 81 повтор: уже стоит: код 3
+PASS E5 сквозная 82: перенесён, 1 Гц, ничего не удалено: код 0
+PASS E6 за все сквозные в консоль PX4 ушли только команды из списка пакета
+
+ИТОГ test_runner: PASS 47, FAIL 0

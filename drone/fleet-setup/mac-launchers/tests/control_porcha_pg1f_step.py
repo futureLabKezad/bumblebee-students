@@ -1,0 +1,149 @@
+# -*- coding: utf-8 -*-
+"""control_porcha_pg1f_step.py (Claude, 04.12.2026): контроль «на порчу» тестов шага pg1f_drone (tests/test_pg1f_step.py).
+Каждая порча - одна правка в КОПИИ папки пускачей; после неё запускается ОДИН названный тест, и он должен упасть (именно он, а не сверка сумм:
+после порчи скрипта Pi в копии заново считается pg1f_drone/SHA256SUMS.txt, иначе любую порчу ловила бы только сверка сумм и контроль
+ничего бы не доказывал). В конце - все тесты на копии без порчи: они должны пройти.
+Запуск:  /usr/bin/python3 -I -B tests/control_porcha_pg1f_step.py      Итог: «ПОРЧИ ПОЙМАНЫ n из m».
+Сама папка не меняется, к дрону не подключается, окна .command не запускает."""
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LOCAL = os.environ.get('BB_TEST_LOCAL') or os.path.dirname(SRC)
+PG1E = 'dab1b608c81607f295b8363cb85b35b80e13aa1251bfe55bec2d00fd85a445b9'
+PG1F = 'cead4e98c9dd2b8d92a58a23a71c90a64f819d201e62951e0289a8d4d871ddcd'
+RP = 'pg1f_drone/run_pg1f.py'
+MK = 'pg1f_drone/make_pg1f_step.py'
+IN = 'pg1f_drone/pi/pg1f_install.sh'
+RB = 'pg1f_drone/pi/pg1f_rollback.sh'
+ND = 'pg1f_drone/pi/pg1f_node.sh'
+CK = 'pg1f_drone/pi/pg1f_check.sh'
+W92 = 'pg1f_drone/92f_ustanovka_pg1f_e6b1.command'
+W93 = 'pg1f_drone/93f_otkat_pg1f_e6b1.command'
+W94 = 'pg1f_drone/94f_sostoyanie_uzla_pg1f_e6b1.command'
+# (файл, было, стало, что это значит, тест, который должен упасть)
+SPOILS = [
+    # --- таблица и сборка скрипта Pi ---
+    (RP, "CTX = CTX_FH + CTX_SVC ", "CTX = CTX_FH ", '92f: в CTX 5 мест вместо 7 (нет файлов служб)', 'B_Generation.test_install_script'),
+    (RP, "'drone_old': '" + PG1E + "', 'drone_new': '" + PG1F + "',", "'drone_old': '" + PG1F + "', 'drone_new': '" + PG1E + "',",
+     'таблица: «было» и «станет» переставлены', 'B_Generation.test_install_script'),
+    (RP, "    name = 'pg1f_' + mode + '_' + stamp\n", "    name = 'pg1_' + mode + '_' + stamp\n", 'имена журналов как у шага 92', 'B_Generation.test_out_file_names'),
+    # --- разрешение ---
+    (RP, "    if g.get('ШАГ') != '92f':\n", "    if False:\n", 'разрешение не сверяет ШАГ', 'C_Gate.test_bad_gates'),
+    (RP, "    if g.get('DRONE_PY_SHA256') != SHA['drone_new']:\n", "    if False:\n", 'разрешение не сверяет sha pg1f', 'C_Gate.test_bad_gates'),
+    (RP, "    if g.get('DRONE_PY_OLD_SHA256') != SHA['drone_old']:\n", "    if False:\n", 'разрешение не сверяет sha pg1e', 'C_Gate.test_bad_gates'),
+    (RP, "    if not g.get('ИТОГ_GAZEBO'):\n", "    if False:\n", 'пустой ИТОГ_GAZEBO годится', 'C_Gate.test_bad_gates'),
+    (RP, "    if dup:\n", "    if False:\n", 'повтор ключей разрешения годится', 'C_Gate.test_duplicate_keys'),
+    (RP, "    gate = os.path.join(HERE, 'gates', 'PG1F_E6B1_APPROVED.txt')\n", "    gate = os.path.join(HERE, 'gates', 'PG1_E6B1_APPROVED.txt')\n",
+     'берётся разрешение шага 92', 'C_Gate.test_missing_gate'),
+    # --- вердикты ---
+    (RP, "    files_svc = ctx_ok(fsha, CTX_SVC)", "    files_svc = True", '91f: файлы служб не сверяются', 'D_Verdicts.test_check_service_file_differs'),
+    (RP, "    elif fh and pp_ok and fsha.get('dr') == SHA['drone_old']:\n", "    elif fh and pp_ok:\n", '91f: «можно ставить» при любом drone.py',
+     'D_Verdicts.test_check_foreign_drone_py'),
+    (RP, "log.say('ВАЖНО: исправление заработает только после ПОЛНОЙ ПЕРЕЗАГРУЗКИ дрона", "log.add('исправление стоит, перезагрузка не нужна",
+     '92f: нет слов о перезагрузке после установки', 'D_Verdicts.test_install_done_says_reboot'),
+    (RP, "log.say('ВАЖНО: откат заработает только после ПОЛНОЙ ПЕРЕЗАГРУЗКИ дрона", "log.add('откат сделан, перезагрузка не нужна",
+     '93f: нет слов о перезагрузке после отката', 'D_Verdicts.test_rollback_done_says_reboot'),
+    (RP, "(mode != 'install' or ctx_n == len(CTX))", "True", '92f: «Готово» без сверки 7 мест CTX', 'D_Verdicts.test_install_needs_all_7_ctx'),
+    (RP, "    mavsub_note(raw, log)      # К СВЕДЕНИЮ: в список bad и в код итога не входит\n",
+     "    if mavsub_note(raw, log):\n        bad.append('узел flight слушает поток полётника')\n", '94f: PF_MAVSUB меняет код итога',
+     'D_Verdicts.test_node_mavsub_flight_does_not_change_exit_code'),
+    (RP, "    if 'flight' in names:\n", "    if False:\n", '94f: нет строки «важно» про узел flight', 'D_Verdicts.test_node_mavsub_texts'),
+    (RP, "    if sh.get('dr') != SHA['drone_new']:\n", "    if False:\n", '94f: drone.py не сверяется с pg1f', 'D_Verdicts.test_node_wrong_drone_py'),
+    # --- отказы ---
+    (RP, "safety.upper() != 'SERVICE-PG1F'", "safety.upper() not in ('SERVICE-PG1F', 'SERVICE-PG1')", '92f: годится слово подтверждения шага 92',
+     'E_Refusals.test_safety_words'),
+    (RP, "        ok, g = bb.sums_ok(HERE, './' + rel, 'SHA256SUMS.txt')\n", "        ok, g = True, ''\n", 'скрипты Pi не сверяются с SHA256SUMS.txt',
+     'E_Refusals.test_spoiled_pi_script'),
+    (RP, "            if g != want:\n", "            if False:\n", 'files/drone.py не сверяется по sha256', 'E_Refusals.test_spoiled_drone_py'),
+    # --- скрипты Pi (на подставном «дроне») ---
+    (IN, '[ "$nc" -eq 7 ] && [ "$ns" -eq 2 ] || stop', '[ "$nc" -eq 5 ] || stop', 'Pi: установка ждёт 5 мест CTX вместо 7', 'F_FakePi.test_install_demands_7_ctx_rows'),
+    (IN, '[ "$nc" -eq 7 ] && [ "$ns" -eq 2 ] || stop', '[ "$nc" -eq 7 ] || stop', 'Pi: 7 мест CTX без двух файлов служб годятся',
+     'F_FakePi.test_install_demands_7_ctx_rows'),
+    (IN, '[ "$nsvc" -eq 0 ] || stop "файл службы на дроне другой', 'true || stop "файл службы на дроне другой', 'Pi: другой файл службы не останавливает установку',
+     'F_FakePi.test_install_stops_on_other_service_file'),
+    (IN, 'case "$key" in nm|wm) nsvc=$((nsvc+1));; *) nctx=$((nctx+1));; esac; fi', 'nctx=$((nctx+1)); fi',
+     'Pi: другой файл службы назван «floor_hold не целиком», а не «разбор у Claude»', 'F_FakePi.test_install_stops_on_other_service_file'),
+    (IN, 'BK="$H/bb_backup/pg1f_guard_$STAMP"', 'BK="$H/bb_backup/pg1_guard_$STAMP"', 'Pi: резерв пишется в папку шага 92', 'F_FakePi.test_install_already_rollback_round_trip'),
+    (RB, '"$H"/bb_backup/pg1f_guard_[0-9]', '"$H"/bb_backup/pg1_guard_[0-9]', 'Pi: откат ищет резерв шага 92', 'F_FakePi.test_rollback_takes_only_its_own_intact_backup'),
+    (RB, ' || [ "$(sha256sum "$d/old/$rel" | cut -c1-64)" != "$old" ]; then ok=0; fi', '; then ok=0; fi', 'Pi: откат не сверяет sha файла в резерве',
+     'F_FakePi.test_rollback_takes_only_its_own_intact_backup'),
+    (CK, 'nm ros2_ws/src/bumblebee/scripts/notify_manager.py\n', '', 'Pi: сверка не снимает sha notify_manager.py', 'F_FakePi.test_check_end_to_end'),
+    (ND, '"Endpoint type: SUBSCRIPTION"*) ms=', '"Endpoint type: "*) ms=', 'Pi: в подписчики попадают и издатели', 'G_Node.test_mavsub_line'),
+    (ND, "| LC_ALL=C tr -c 'A-Za-z0-9_./,-' '?' | cut -c1-300", "| cut -c1-300", 'Pi: имена узлов печатаются без очистки', 'G_Node.test_mavsub_line'),
+    (ND, "| LC_ALL=C tr -c 'A-Za-z0-9_./,-' '?' | cut -c1-300", "| LC_ALL=C tr -c 'A-Za-z0-9_./,-' '?'", 'Pi: строка PF_MAVSUB без предела длины', 'G_Node.test_mavsub_line'),
+    (ND, 'if [ -z "$mi" ]; then echo "PF_MAVSUB none"', 'if [ -z "$mi" ]; then stop "нет ответа ros2 topic info"', 'Pi: нет ответа о подписчиках = отказ 94f',
+     'G_Node.test_whole_node_script_on_fake_pi'),
+    (ND, "c=$(printf '%s\\n' \"$rr\" | grep -m1 -xE 'true|false')", "c=$(printf '%s\\n' \"$rr\" | grep -m1 -E 'true|false')", 'Pi: чтение «связь» не как в исправленном pg1_node.sh',
+     'G_Node.test_armed_reading_is_untouched'),
+    # --- окна ---
+    (W92, '[[ -t 0 && -t 1 ]] || die', '[[ 1 ]] || die', '92f без проверки окна Терминала', 'H_Commands.test_static'),
+    (W92, '[[ "${A2:u}" == "PG1F" ]] || die', '[[ 1 ]] || die', '92f без второго слова', 'H_Commands.test_92f_flow'),
+    (W92, '[[ -f gates/PG1F_E6B1_APPROVED.txt ]] || die', '[[ 1 ]] || die', '92f не смотрит, есть ли разрешение', 'H_Commands.test_92f_flow'),
+    (W92, 'ПОЛНОЙ ПЕРЕЗАГРУЗКИ дрона (службы держат', 'перезагрузки (службы держат', '92f: окно не говорит о полной перезагрузке', 'H_Commands.test_92f_flow'),
+    (W93, '[[ "${A2:u}" == "OTKAT" ]] || die', '[[ 1 ]] || die', '93f без второго слова', 'H_Commands.test_93f_flow'),
+    (W94, 'echo "ТОЛЬКО ЧТЕНИЕ, ', 'echo "ЧТЕНИЕ, ', '94f: первая строка без «ТОЛЬКО ЧТЕНИЕ»', 'H_Commands.test_static'),
+    # --- сборщик ---
+    (MK, "    ('BK=\"$H/bb_backup/pg1_guard_$STAMP\"\\n', 'BK=\"$H/bb_backup/pg1f_guard_$STAMP\"\\n', 1),\n", "", 'сборщик: одна замена пропущена',
+     'A_Build.test_rebuild_equals_shipped'),
+    (MK, "Наберите PG1F и Enter: \"\\n[[ \"${A2:u}\" == \"PG1F\" ]] || die'", "Наберите PG1F и Enter: \"\\n[[ \"${A2:u}\" == \"PG1\" ]] || die'",
+     'сборщик собирает не то, что лежит', 'A_Build.test_rebuild_equals_shipped'),
+    (MK, "        if sha(b) != src_sha:\n", "        if False:\n", 'сборщик не сверяет исходники pg1_drone', 'A_Build.test_builder_refuses_other_sources'),
+    (MK, "    if have:\n", "    if False:\n", 'сборщик не отказывает при готовых файлах', 'A_Build.test_builder_refuses_to_overwrite'),
+]
+IGNORE = shutil.ignore_patterns('out', '__pycache__', 'known_hosts_e6b1', 'flight_*', 'gcs_screens', '_aside*')
+INFRA = ('нет проекта рядом', 'ModuleNotFoundError', 'SyntaxError', 'IndentationError', 'ImportError')
+
+
+def run_tests(root, name=None):
+    argv = ['/usr/bin/python3', '-I', '-B', '-W', 'ignore', os.path.join(root, 'tests', 'test_pg1f_step.py')] + ([name] if name else [])
+    r = subprocess.run(argv, capture_output=True, text=True, cwd=root, env=dict(os.environ, BB_TEST_LOCAL=LOCAL))
+    return r.returncode, r.stdout + r.stderr
+
+
+def resum(root):
+    """после порчи скрипта Pi - заново список сумм шага В КОПИИ (чтобы порчу ловил названный тест, а не сверка сумм)"""
+    step = os.path.join(root, 'pg1f_drone')
+    rows = []
+    for rel in ('pi/pg1f_check.sh', 'pi/pg1f_install.sh', 'pi/pg1f_node.sh', 'pi/pg1f_rollback.sh'):
+        rows.append(hashlib.sha256(open(os.path.join(step, rel), 'rb').read()).hexdigest() + ' *./' + rel + '\n')
+    with open(os.path.join(step, 'SHA256SUMS.txt'), 'w', encoding='utf-8') as f:
+        f.write(''.join(rows))
+
+
+def main():
+    base = tempfile.mkdtemp(prefix='pg1f_porcha_')
+    caught = 0
+    for i, (rel, a, b, what, test) in enumerate(SPOILS):
+        root = os.path.join(base, '%02d' % i)
+        shutil.copytree(SRC, root, ignore=IGNORE, symlinks=True)
+        p = os.path.join(root, rel)
+        s = open(p, encoding='utf-8').read()
+        if s.count(a) != 1:
+            print('НЕ ПРИМЕНИЛАСЬ %02d %s (вхождений %d)' % (i, what, s.count(a)))
+            continue
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write(s.replace(a, b))
+        if '/pi/' in rel:
+            resum(root)
+        rc, out = run_tests(root, test)
+        how = re.findall(r'(?m)^(FAIL|ERROR): (\w+) ', out)
+        ok = rc != 0 and how == [('FAIL', test.split('.')[1])] and not any(x in out for x in INFRA)
+        caught += ok
+        print(('ПОЙМАНА    ' if ok else 'НЕ ПОЙМАНА ') + '%02d %s  [%s]' % (i, what, test) + ('' if ok else '   итог: ' + (out.strip().splitlines() or ['?'])[-1] + ' ' + str(how)))
+    root = os.path.join(base, 'clean')     # контроль на КОПИИ без порчи: падение копий должно быть только от порчи
+    shutil.copytree(SRC, root, ignore=IGNORE, symlinks=True)
+    rc, out = run_tests(root)
+    m = re.search(r'(?m)^Ran (\d+) tests', out)
+    print('контроль: все тесты на копии без порчи - ' + (('проходят (' + m.group(1) + ')') if rc == 0 and m else 'ПАДАЮТ: ' + out[-400:]))
+    print('ПОРЧИ ПОЙМАНЫ %d из %d (копии в %s, оставлены)' % (caught, len(SPOILS), base))
+    return 0 if caught == len(SPOILS) and rc == 0 else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

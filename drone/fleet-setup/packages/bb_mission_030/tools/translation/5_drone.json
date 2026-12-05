@@ -1,0 +1,579 @@
+{
+ "payload/opt/bb_mission/bb_mission/broker.py": [
+  [
+   "программа студента не изолирована (отдельный пользователь без сети) — запуск на дроне запрещён",
+   "the student program is not isolated (a separate user without network) — start on the drone refused"
+  ],
+  [
+   "проверка кода не пройдена",
+   "the code check failed"
+  ],
+  [
+   "'«Стоп»'",
+   "'STOP'",
+   2
+  ],
+  [
+   "детектор работает не с той картой (ждём sha %s)",
+   "the detector works with another map (expected sha %s)"
+  ],
+  [
+   "в карте нет стартовой метки %d",
+   "start marker %d is not in the map"
+  ],
+  [
+   "батарея: PX4 показывает ≤ %.1f В — взлёт запрещён (зарядите; мультиметр)",
+   "battery: PX4 shows ≤ %.1f V — takeoff refused (charge it; check with the multimeter)"
+  ],
+  [
+   "настройки PX4 не совпадают с профилем INDOOR_ARUCO_SLOW (только чтение; ставит владелец в QGC)",
+   "PX4 settings do not match the INDOOR_ARUCO_SLOW profile (read only; the owner sets them in QGC)"
+  ],
+  [
+   "перед взлётом камера не видит метку или позиция неустойчива",
+   "before takeoff the camera sees no marker or the position is not stable"
+  ],
+  [
+   "перед взлётом дрон в %.2f м от метки %d, а должен стоять на ней (≤ %.2f м): ",
+   "before takeoff the drone is %.2f m from marker %d but must stand on it (≤ %.2f m): "
+  ],
+  [
+   "карта не совпадает с полом или дрон стоит не там",
+   "the map does not match the floor or the drone stands in the wrong place"
+  ],
+  [
+   "проверка перед взлётом не пройдена",
+   "the pre-takeoff check failed"
+  ],
+  [
+   "сторож времени: больше %.0f с",
+   "time guard: more than %.0f s"
+  ],
+  [
+   "сторож зрения: нет меток %.0f с",
+   "vision guard: no markers for %.0f s"
+  ],
+  [
+   "детектор сменил карту в полёте",
+   "the detector changed its map in flight"
+  ],
+  [
+   "батарея: PX4 показывает ≤ %.1f В — посадка (PX4 завышает)",
+   "battery: PX4 shows ≤ %.1f V — landing (PX4 reads high)"
+  ],
+  [
+   " — посадка",
+   " — landing"
+  ],
+  [
+   "программа печатает слишком много — дальше вывод не сохраняется",
+   "the program prints too much — further output is not kept"
+  ],
+  [
+   "конец программы",
+   "end of the program"
+  ],
+  [
+   "ошибка: ",
+   "error: "
+  ],
+  [
+   "ошибка в программе",
+   "error in the program"
+  ],
+  [
+   "остановлено: %s",
+   "stopped: %s",
+   2
+  ],
+  [
+   "остановлено сторожем",
+   "stopped by a guard"
+  ],
+  [
+   "процесс программы завершён (код %s): предел CPU, памяти или ошибка",
+   "the program process was ended (code %s): CPU limit, memory limit or an error"
+  ],
+  [
+   "программа закончилась, а дрон в воздухе — посредник сажает его",
+   "the program ended but the drone is in the air — the broker lands it"
+  ],
+  [
+   "программа остановлена сторожем",
+   "the program was stopped by a guard"
+  ],
+  [
+   "плохой запрос",
+   "bad request"
+  ],
+  [
+   "плохие имена аргументов",
+   "bad argument names"
+  ],
+  [
+   "ошибка посредника: %s",
+   "broker error: %s"
+  ]
+ ],
+ "payload/opt/bb_mission/bb_mission/detector_reload.py": [
+  [
+   "пустая карта",
+   "empty map"
+  ],
+  [
+   "больше 100 меток",
+   "more than 100 markers"
+  ],
+  [
+   "метка %d дважды",
+   "marker %d twice"
+  ],
+  [
+   "метка %d: не число",
+   "marker %d: not a number"
+  ],
+  [
+   "метка %d: сторона %.3f",
+   "marker %d: side %.3f"
+  ],
+  [
+   "дрон взведён: карта во время полёта не меняется",
+   "the drone is armed: the map is not changed in flight"
+  ]
+ ],
+ "payload/opt/bb_mission/bb_mission/guards.py": [
+  [
+   "%s: нужно число, а не %r",
+   "%s: a number is needed, not %r"
+  ],
+  [
+   "%s: число %r не годится",
+   "%s: the number %r is not valid"
+  ],
+  [
+   "%s = %r: нужно число от 0 до %.0f с",
+   "%s = %r: a number from 0 to %.0f s is needed"
+  ],
+  [
+   "взлёт на %.2f м вне проверенного %.1f–%.1f м",
+   "takeoff to %.2f m is outside the tested %.1f–%.1f m"
+  ],
+  [
+   "скорость взлёта %.2f м/с вне 0–%.1f",
+   "takeoff speed %.2f m/s is outside 0–%.1f"
+  ],
+  [
+   "скорость %.2f м/с вне проверенной 0–%.2f",
+   "speed %.2f m/s is outside the tested 0–%.2f"
+  ],
+  [
+   "'высота взлёта'",
+   "'takeoff height'"
+  ],
+  [
+   "'скорость взлёта'",
+   "'takeoff speed'"
+  ],
+  [
+   "'скорость'",
+   "'speed'"
+  ],
+  [
+   "точка (%.2f, %.2f) за полем",
+   "point (%.2f, %.2f) is outside the field"
+  ],
+  [
+   "дрон не взлетал — сначала takeoff",
+   "the drone has not taken off — takeoff first"
+  ],
+  [
+   "высота над полом %.2f м вне проверенной %.2f–%.2f",
+   "height above the floor %.2f m is outside the tested %.2f–%.2f"
+  ],
+  [
+   "программа остановлена сторожем",
+   "the program was stopped by a guard"
+  ]
+ ],
+ "payload/opt/bb_mission/bb_mission/map_store.py": [
+  [
+   "файл %s уже есть и отличается — не перезаписываю",
+   "file %s already exists and differs — not overwriting"
+  ],
+  [
+   "активная карта на диске не совпадает со своим sha",
+   "the active map on disk does not match its sha"
+  ]
+ ],
+ "payload/opt/bb_mission/bb_mission/mission_runner.py": [
+  [
+   "задание уже идёт",
+   "a mission is already running"
+  ],
+  [
+   "процесс программы завершился (код %s)",
+   "the program process ended (code %s)"
+  ],
+  [
+   "программа идёт дольше %.0f с — остановка",
+   "the program has run longer than %.0f s — stopping"
+  ],
+  [
+   "нечего останавливать",
+   "nothing to stop"
+  ],
+  [
+   "«Стоп»: посадка",
+   "STOP: landing"
+  ],
+  [
+   "остановлено (%s)",
+   "stopped (%s)"
+  ],
+  [
+   "остановлено (SIGKILL)",
+   "stopped (SIGKILL)"
+  ]
+ ],
+ "payload/opt/bb_mission/bb_mission/mission_server.py": [
+  [
+   "батарея проверена мультиметром",
+   "battery checked with the multimeter"
+  ],
+  [
+   "пульт в руках, CH8 (стоп) проверен",
+   "RC in hand, CH8 (stop) checked"
+  ],
+  [
+   "люди отошли от поля",
+   "people are away from the field"
+  ],
+  [
+   "человек нажал «ВЗЛЁТ»",
+   "a person pressed TAKEOFF"
+  ],
+  [
+   "нет свежего состояния автопилота — считаем, что он взведён",
+   "no fresh flight controller state — treated as armed"
+  ],
+  [
+   "дрон взведён — сначала посадка и снятие взвода",
+   "the drone is armed — land and disarm first"
+  ],
+  [
+   "дрон занят другой командой — повторите",
+   "the drone is busy with another command — try again",
+   2
+  ],
+  [
+   "после передачи в ROS (float32, кватернион) sha карты изменится — ",
+   "after the transfer to ROS (float32, quaternion) the map sha would change — "
+  ],
+  [
+   "сдвиньте числа на 1 мм от границы округления",
+   "move the numbers 1 mm away from the rounding edge"
+  ],
+  [
+   "в карте есть ошибки",
+   "the map has errors"
+  ],
+  [
+   "идёт задание — карту менять нельзя",
+   "a mission is running — the map cannot be changed"
+  ],
+  [
+   "детектор не подтвердил карту — взлёт с этой картой будет запрещён",
+   "the detector did not confirm the map — takeoff with this map will be refused"
+  ],
+  [
+   "нужна программа (текст до 100 000 знаков)",
+   "a program is needed (text up to 100 000 characters)"
+  ],
+  [
+   "нужна программа",
+   "a program is needed"
+  ],
+  [
+   "карта на дроне не подтверждена детектором — сначала «Отправить карту»",
+   "the map on the drone is not confirmed by the detector — first “Send the map to the drone”"
+  ],
+  [
+   "не подтверждено: ",
+   "not confirmed: "
+  ],
+  [
+   "нет действующего разрешения — нажмите «Проверить на дроне» ещё раз",
+   "no valid permission — press “Check the program on the drone” again"
+  ],
+  [
+   "программа или карта изменились после проверки",
+   "the program or the map changed after the check"
+  ],
+  [
+   "карта на дроне не та, что была показана перед взлётом",
+   "the map on the drone is not the one shown before takeoff"
+  ],
+  [
+   "задание уже идёт",
+   "a mission is already running"
+  ],
+  [
+   "во время запуска пришёл «Стоп» — взлёта нет",
+   "a STOP arrived during the start — no takeoff"
+  ],
+  [
+   "нечего останавливать",
+   "nothing to stop"
+  ],
+  [
+   "остановка начата: посадка",
+   "stopping: landing"
+  ],
+  [
+   "плохой Content-Length",
+   "bad Content-Length"
+  ],
+  [
+   "слишком большой или плохой запрос",
+   "the request is too big or bad"
+  ],
+  [
+   "нужен Content-Type: application/json",
+   "Content-Type: application/json is needed"
+  ],
+  [
+   "плохой JSON",
+   "bad JSON"
+  ],
+  [
+   "нужен JSON-объект",
+   "a JSON object is needed"
+  ],
+  [
+   "чужой адрес страницы",
+   "foreign page origin",
+   2
+  ],
+  [
+   "нет такого адреса",
+   "no such path",
+   2
+  ],
+  [
+   "ошибка сервера: %s",
+   "server error: %s"
+  ]
+ ],
+ "payload/opt/bb_mission/bb_mission/ros_iface.py": [
+  [
+   "неразборчивый ответ детектора",
+   "unreadable detector answer"
+  ]
+ ],
+ "payload/opt/bb_mission/bb_mission/student_drone.py": [
+  [
+   "'<программа>'",
+   "'<program>'"
+  ],
+  [
+   "остановка по команде «Стоп» — посадка на месте",
+   "stopped by STOP — landing where it is"
+  ],
+  [
+   "«Стоп»: посадка на месте",
+   "STOP: landing where it is"
+  ],
+  [
+   "время полёта больше бюджета %.0f с — сторож времени сажает дрон",
+   "flight time over the budget of %.0f s; the time guard lands the drone"
+  ],
+  [
+   "зрения нет %.0f с — сторож зрения сажает дрон",
+   "no marker in view for %.0f s; the vision guard lands the drone"
+  ],
+  [
+   "сторож: %s — команда отклонена",
+   "guard: %s; command refused"
+  ],
+  [
+   "'сторож времени'",
+   "'time guard'"
+  ],
+  [
+   "'сторож зрения'",
+   "'vision guard'"
+  ],
+  [
+   "'сторож'",
+   "'guard'"
+  ],
+  [
+   "дрон уже сел — задание окончено",
+   "the drone has already landed — the mission is over"
+  ],
+  [
+   "карта «%s» принята (%d меток, sha %s)",
+   "map “%s” accepted (%d markers, sha %s)"
+  ],
+  [
+   "программа ждёт карту «%s», а на дроне «%s» (sha %s)",
+   "the program expects map “%s” but the drone has “%s” (sha %s)"
+  ],
+  [
+   "require_map: на дроне другая карта",
+   "require_map: the drone has another map"
+  ],
+  [
+   "метки %s нет в карте",
+   "marker %s is not in the map",
+   2
+  ],
+  [
+   "check_aruco timeout: не больше 15 с",
+   "check_aruco timeout: at most 15 s"
+  ],
+  [
+   "на старте камера не видит %s метк(и) — проверьте, как стоит дрон",
+   "at the start the camera does not see %s marker(s); check how the drone stands"
+  ],
+  [
+   "wait_position_stable: не больше 30 с",
+   "wait_position_stable: at most 30 s"
+  ],
+  [
+   "взлёт в одном задании — только один",
+   "only one takeoff per mission"
+  ],
+  [
+   "нет позиции по зрению на земле",
+   "no vision position on the ground"
+  ],
+  [
+   "на земле нет метки в кадре",
+   "no marker in view on the ground"
+  ],
+  [
+   "взвод и взлёт на %.2f м",
+   "arming and takeoff to %.2f m"
+  ],
+  [
+   "дрон не в воздухе",
+   "the drone is not in the air",
+   2
+  ],
+  [
+   "quorum_timeout: не больше 30 с",
+   "quorum_timeout: at most 30 s"
+  ],
+  [
+   "перед полётом к метке %s в кадре меньше %s меток %.0f с — команда не выполнена",
+   "before flying to marker %s fewer than %s markers were in view for %.0f s; command not executed"
+  ],
+  [
+   "move: нужны числа",
+   "move: numbers are needed"
+  ],
+  [
+   "скорость подлёта к посадке ограничена до %.2f м/с",
+   "landing approach speed limited to %.2f m/s"
+  ],
+  [
+   "точка посадки за полем — посадка на месте",
+   "the landing point is outside the field — landing where it is"
+  ],
+  [
+   "посадка (AUTO.LAND) на месте",
+   "landing (AUTO.LAND) where it is"
+  ],
+  [
+   "'посадка'",
+   "'landing'"
+  ],
+  [
+   "beep: от 1 до 10 раз",
+   "beep: from 1 to 10 times"
+  ],
+  [
+   "нет такой команды света",
+   "no such light command"
+  ],
+  [
+   "%s: только числа",
+   "%s: numbers only"
+  ],
+  [
+   "%s: duration от 0 до 5 с",
+   "%s: duration from 0 to 5 s"
+  ],
+  [
+   "нет такой команды: %s",
+   "no such command: %s"
+  ]
+ ],
+ "payload/opt/bb_mission/bb_mission/student_stub.py": [
+  [
+   "'<программа>'",
+   "'<program>'"
+  ],
+  [
+   "drone.%s: передавать можно только числа, строки и списки",
+   "drone.%s: only numbers, strings and lists can be passed"
+  ],
+  [
+   "связь с посредником закрыта",
+   "the link to the broker is closed"
+  ],
+  [
+   "импорт «%s» запрещён",
+   "import of “%s” is forbidden"
+  ]
+ ],
+ "tests/test_runner_server.py": [
+  [
+   "'Стоп'",
+   "'STOP'"
+  ],
+  [
+   "'остановлено'",
+   "'stopped'"
+  ],
+  [
+   "'батарея'",
+   "'battery'"
+  ],
+  [
+   "'не изолирована'",
+   "'not isolated'"
+  ]
+ ],
+ "tests/test_student_layer.py": [
+  [
+   "'сторож'",
+   "'guard'"
+  ],
+  [
+   "'взвод и взлёт'",
+   "'arming and takeoff'"
+  ],
+  [
+   "'в воздухе'",
+   "'in the air'"
+  ],
+  [
+   "'за полем'",
+   "'outside the field'"
+  ],
+  [
+   "'слишком много'",
+   "'too much'"
+  ],
+  [
+   "'не с той картой'",
+   "'another map'"
+  ],
+  [
+   "'от метки 1'",
+   "'from marker 1'"
+  ]
+ ]
+}

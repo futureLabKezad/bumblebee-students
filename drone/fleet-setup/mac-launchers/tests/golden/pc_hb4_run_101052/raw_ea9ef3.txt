@@ -1,0 +1,4 @@
+HB_RATE 1.00 n=7 window=6.0
+PI_LINK_DEV /dev/ttyS5
+EXTRAS ours mavlink stream -d /dev/ttyS5 -s HEARTBEAT -r 4
+HB4_DONE after 0

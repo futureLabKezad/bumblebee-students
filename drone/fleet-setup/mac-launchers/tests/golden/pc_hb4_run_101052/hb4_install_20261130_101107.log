@@ -1,0 +1,5 @@
+﻿2026-11-30T10:11:07 hb4_install_20261130_101107 (пакет drone_pkg_hb4_e6b1_20261130, третий дрон bumblebee-e6b1 lb@192.0.2.21 из target.conf), ПК DESKTOP-PC
+Файлы пакета pi/hb_shell.py и pi/hb4.sh совпали с SHA256SUMS.txt.
+Разрешение: 2026-11-30 тест; дрон bumblebee-e6b1; чтение 80: hb4_check_20261130_100000.log; Gazebo: тест; проверка: тест; слова владельца: тест
+Скрипт для Pi: C:\Users\User\Documents\Claude local\drone_pkg_hb4_e6b1_20261130\tests\run_20261130_101052\pkg\out\hb4_install_20261130_101107.generated.sh (режим install, --link tcp:127.0.0.1:5760 --board PX4_FMU_V6C --dev /dev/ttyS5 --rate 4 --stamp 301011)
+GenerateOnly: к дрону не подключаюсь (только тесты на ПК).

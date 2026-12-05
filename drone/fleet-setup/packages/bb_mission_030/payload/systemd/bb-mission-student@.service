@@ -1,0 +1,55 @@
+# Bumblebee mission server: ONE student program in a sandbox (package bb_mission 0.3.0, 23.11.2026).
+# systemd starts one instance for every connection to bb-mission-student.socket; the connection
+# is the standard input of student_host.py. The program gets:
+#   - a user of its own that exists only while it runs (DynamicUser), never lb, never root;
+#   - an empty network namespace (PrivateNetwork) and NO socket() call at all
+#     (RestrictAddressFamilies=none): no TCP/UDP to rosbridge, MAVROS or DDS, no unix socket of the drone;
+#   - a read-only system, no /home, no devices, no shared memory of the drone (/dev/shm), a private
+#     /tmp, no view of other users' processes or of the server's data; less CPU weight than the flight stack.
+# student_proxy.py (user lb) asks the process inside what it can reach at EVERY start (sandbox.verdict:
+# user, network interfaces, a TCP connect, unix sockets, /dev/shm, /home, the serial port, NoNewPrivs)
+# and refuses otherwise. What is not measured is not claimed (see the README).
+[Unit]
+Description=Bumblebee mission server: one student program in a sandbox
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B /opt/bb_mission/bb_mission/student_host.py
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+
+DynamicUser=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+InaccessiblePaths=-/var/lib/bb_mission -/etc/bumblebee -/run/dbus -/boot/firmware -/dev/shm -/dev/mqueue
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+UMask=0077
+
+MemoryMax=512M
+TasksMax=32
+CPUWeight=20
+Nice=10
+RuntimeMaxSec=450
+OOMScoreAdjust=900
+TimeoutStopSec=5
+KillMode=control-group

@@ -1,0 +1,4 @@
+HB_RATE 4.00 n=25 window=6.0
+PI_LINK_DEV /dev/ttyS5
+EXTRAS absent
+HB4_DONE after 0

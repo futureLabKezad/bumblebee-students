@@ -1,0 +1,38 @@
+# Bumblebee mission server (package bb_mission 0.3.0, 23.11.2026): the six commands of the GCS
+# Flight section on port 8766. It never arms and sends no setpoints itself: it starts the
+# guarded runner (broker.py over drone.py) only after a person confirmed the takeoff in the app.
+#
+# Part of the flight stack: starts and stops together with bumblebee.service, in the same ROS
+# domain (the same two lines as bumblebee.service.d/ros-env.conf).
+# Stopping this unit while a program flies is meant to LAND the drone: on SIGTERM the server
+# refuses new starts and stops the program like STOP, the broker lands and only then the server
+# leaves; a broker that loses its server lands by itself. TimeoutStopSec leaves 90 s before
+# anything is killed. PC tests: tests/test_landing.py (fake drone). Not yet tried on a real drone.
+[Unit]
+Description=Bumblebee mission server (GCS Flight section, port 8766)
+After=network.target bumblebee.service bb-mission-student.socket
+Wants=bb-mission-student.socket
+PartOf=bumblebee.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=lb
+WorkingDirectory=/var/lib/bb_mission
+StateDirectory=bb_mission
+StateDirectoryMode=0755
+Environment=FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+EnvironmentFile=-/etc/bumblebee/ros.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/bb_mission/start_bb_mission.sh
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+KillSignal=SIGTERM
+TimeoutStopSec=90
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target bumblebee.service
