@@ -86,6 +86,60 @@ final class DiscoveryLogicTests: XCTestCase {
         XCTAssertLessThanOrEqual(Liveness.period * Double(Liveness.goneAfter), 30, "gone within about 30 s")
     }
 
+    /// Owner 07.12: no extra TCP probe of the drone the app is connected to; its
+    /// open rosbridge socket already shows it answers.
+    func testTheConnectedDroneIsCheckedByItsSocketNotByAProbe() {
+        let a = "192.168.1.50", b = "192.168.1.51"
+        XCTAssertTrue(Liveness.needsProbe(rowIP: a, connectedHost: nil, linkUp: false), "not connected: probed")
+        XCTAssertFalse(Liveness.needsProbe(rowIP: a, connectedHost: a, linkUp: true),
+                       "connected and its socket answers: no probe")
+        XCTAssertTrue(Liveness.needsProbe(rowIP: b, connectedHost: a, linkUp: true), "another drone: probed")
+        XCTAssertTrue(Liveness.needsProbe(rowIP: a, connectedHost: a, linkUp: false), "socket down: probed")
+        XCTAssertTrue(Liveness.needsProbe(rowIP: a, connectedHost: nil, linkUp: true), "after Disconnect: probed")
+        XCTAssertTrue(Liveness.needsProbe(rowIP: a, connectedHost: "", linkUp: true))
+        XCTAssertTrue(Liveness.needsProbe(rowIP: a, connectedHost: "bumblebee-20ec.local", linkUp: true),
+                      "a host name matches no row: probed as before")
+    }
+
+    /// The same through DroneScanner.recheck: which rows get a TCP probe on a
+    /// tick, and what the connected drone's row shows.
+    @MainActor
+    func testRecheckSkipsOnlyTheConnectedDroneWhileItsSocketAnswers() async {
+        let a = "10.0.0.5", b = "10.0.0.6"
+        let scanner = DroneScanner()
+        scanner.upsertBonjour(ip: a, name: "Bumblebee-AAAA", droneID: "AAAA")
+        scanner.upsertBonjour(ip: b, name: "Bumblebee-BBBB", droneID: "BBBB")
+        var link: (host: String, up: Bool)?
+        scanner.connectedLink = { link }
+        var probed: [String] = []
+        var answers: [String: Bool] = [:]
+        let probe: (String) async -> Bool = { ip in probed.append(ip); return answers[ip] ?? true }
+        func liveness(_ ip: String) -> Liveness? { scanner.found.first { $0.ip == ip }?.liveness }
+
+        await scanner.recheck(probe: probe)
+        XCTAssertEqual(probed, [a, b], "not connected: every row is probed")
+
+        link = (a, true); probed = []
+        await scanner.recheck(probe: probe)
+        XCTAssertEqual(probed, [b], "connected to a, its socket answers: only b is probed")
+        XCTAssertEqual(liveness(a), .live)
+
+        link = (a, false); probed = []; answers[a] = false
+        await scanner.recheck(probe: probe)
+        XCTAssertEqual(probed, [a, b], "socket down: a is probed again")
+        XCTAssertEqual(liveness(a), .unsure, "and its miss counts")
+
+        link = (a, true); probed = []
+        await scanner.recheck(probe: probe)
+        XCTAssertEqual(probed, [b])
+        XCTAssertEqual(liveness(a), .live, "the socket answers again: a counts as answered")
+
+        link = nil; probed = []
+        await scanner.recheck(probe: probe)
+        XCTAssertEqual(probed, [a, b], "after Disconnect a is probed on the very next tick")
+        XCTAssertEqual(liveness(a), .unsure, "a drone gone meanwhile does not stay live")
+    }
+
     // MARK: - Drone or device
 
     func testADroneAnswersLikeADrone() {

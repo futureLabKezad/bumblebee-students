@@ -121,6 +121,12 @@ final class AppState: ObservableObject {
             guard linked else { return }
             DispatchQueue.main.async { self?.rememberCurrent() }
         }
+        // The connected drone's row is checked by the open rosbridge socket, not
+        // by an extra TCP probe every 10 s (Liveness.needsProbe).
+        scanner.connectedLink = { [weak self] in
+            guard let self, self.connected else { return nil }
+            return (self.droneHost, self.telemetry.rosConnected)
+        }
     }
 
     /// Stops the animation this session started on the current drone.
