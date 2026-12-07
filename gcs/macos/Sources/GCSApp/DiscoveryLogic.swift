@@ -18,7 +18,7 @@ import Foundation
 // check them: which drones are remembered and how, when a row is live, stale
 // or gone, what is a drone and what is just a device with port 9090 open, and
 // what a drone hotspot in the Wi-Fi list means. The Windows app follows the
-// same rules (Logic/DiscoveryLogic.cs).
+// same rules (Logic/DiscoveryLogic.cs), except Liveness.needsProbe (Mac only).
 
 // MARK: - Remembered drones
 
