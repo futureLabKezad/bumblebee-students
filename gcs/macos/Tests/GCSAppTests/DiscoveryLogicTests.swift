@@ -140,6 +140,57 @@ final class DiscoveryLogicTests: XCTestCase {
         XCTAssertEqual(liveness(a), .unsure, "a drone gone meanwhile does not stay live")
     }
 
+    /// The real AppState wiring (AppMain.swift, `scanner.connectedLink`): the
+    /// connected drone is probed while its rosbridge socket does not answer and
+    /// after Disconnect, not while the socket answers. Guards the wiring itself:
+    /// "connected" alone (no probe while connected, even with the socket down)
+    /// would keep a dead drone's row live. No socket is opened: `droneHost` and
+    /// `connected` are set as connect(to:) leaves them, the socket state comes
+    /// through the TelemetryStore calls RosbridgeClient makes.
+    @MainActor
+    func testAppStateWiringProbesTheConnectedDroneUnlessItsSocketAnswers() async {
+        let a = "10.0.0.5", b = "10.0.0.6"
+        let app = AppState()
+        app.telemetry.playAlert = {}
+        // rememberCurrent() writes the remembered fleet to UserDefaults once the
+        // socket answers; an identity mismatch keeps the test from writing.
+        app.identityMismatch = "test"
+        let scanner = app.scanner
+        scanner.upsertBonjour(ip: a, name: "Bumblebee-AAAA", droneID: "AAAA")
+        scanner.upsertBonjour(ip: b, name: "Bumblebee-BBBB", droneID: "BBBB")
+        var probed: [String] = []
+        let probe: (String) async -> Bool = { ip in probed.append(ip); return true }
+
+        app.droneHost = a
+        app.connected = true
+        XCTAssertFalse(app.telemetry.rosConnected)
+        await scanner.recheck(probe: probe)
+        XCTAssertEqual(probed, [a, b], "connected, socket not answering yet: a is probed")
+
+        app.telemetry.socketOpened(host: a); probed = []
+        await scanner.recheck(probe: probe)
+        XCTAssertEqual(probed, [b], "connected and the socket answers: a is not probed")
+
+        app.telemetry.socketDropped(wasLinked: true, reason: "test"); probed = []
+        XCTAssertFalse(app.telemetry.rosConnected)
+        await scanner.recheck(probe: probe)
+        XCTAssertEqual(probed, [a, b], "still connected, socket down: a is probed again")
+
+        app.telemetry.socketOpened(host: a); probed = []
+        await scanner.recheck(probe: probe)
+        XCTAssertEqual(probed, [b], "the socket answers again: no probe of a")
+
+        app.disconnect(); probed = []
+        await scanner.recheck(probe: probe)
+        XCTAssertEqual(probed, [a, b], "after Disconnect: a is probed on the next tick")
+
+        // Not connected means no link, even if a socket flag were left up.
+        app.telemetry.rosConnected = true; probed = []
+        XCTAssertNil(scanner.connectedLink?() ?? nil)
+        await scanner.recheck(probe: probe)
+        XCTAssertEqual(probed, [a, b], "not connected: a is probed whatever the socket flag says")
+    }
+
     // MARK: - Drone or device
 
     func testADroneAnswersLikeADrone() {
