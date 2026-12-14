@@ -132,6 +132,24 @@ function blindPattern() {
   x.strokeStyle = css('--hatch'); x.lineWidth = 1.6; x.beginPath(); x.moveTo(-2, 10); x.lineTo(10, -2); x.moveTo(-2, 2); x.lineTo(2, -2); x.moveTo(6, 10); x.lineTo(10, 6); x.stroke();
   blindPat = ctx.createPattern(c, 'repeat'); blindKey = key; return blindPat;
 }
+// heat colours (11.12): one smooth ramp over the mean number of markers in view, the same thresholds as before:
+// < 0.5 blind (grey), 0.5-1.5 unreliable (red -> orange), 1.5-2.5 (orange -> yellow-green), >= 2.5 reliable (green)
+const HEAT_STOPS = [[0.0, [90, 90, 96, 0.55]], [0.5, [235, 64, 52, 0.55]], [1.5, [245, 160, 30, 0.55]], [2.5, [80, 200, 90, 0.50]], [4.0, [20, 150, 80, 0.55]]];
+function heatRGBA(n) {
+  const S = HEAT_STOPS; if (!(n > S[0][0])) return S[0][1]; if (n >= S[S.length - 1][0]) return S[S.length - 1][1];
+  for (let i = 1; i < S.length; i++) if (n < S[i][0]) { const [n0, c0] = S[i - 1], [n1, c1] = S[i], k = (n - n0) / (n1 - n0); return c0.map((v, j) => v + k * (c1[j] - v)); }
+  return S[S.length - 1][1];
+}
+let heatImg = null, heatImgOf = null;
+function heatImage(g) {                      // nx x ny pixels, row 0 = the largest y (screen top)
+  if (heatImg && heatImgOf === g) return heatImg;
+  const c = document.createElement('canvas'); c.width = g.nx; c.height = g.ny; const x = c.getContext('2d'), im = x.createImageData(g.nx, g.ny);
+  for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) {
+    const [r, gg, b, a] = heatRGBA(g.counts[j][i]), o = 4 * ((g.ny - 1 - j) * g.nx + i);
+    im.data[o] = r; im.data[o + 1] = gg; im.data[o + 2] = b; im.data[o + 3] = Math.round(a * 255);
+  }
+  x.putImageData(im, 0, 0); heatImg = c; heatImgOf = g; return c;
+}
 function shadeOf(n, g) { return n < g.blind_below ? 'blind' : (n < g.red_below ? 'red' : (n < g.green_from ? 'yellow' : 'green')); }
 function drawHeading(g) {
   const W = cv.clientWidth, cx = W - 34, cy = 34, r = 22;
@@ -347,24 +365,28 @@ function draw() {
   // heat
   const g = state.grid;
   if (g && $('heat').checked) {
-    const s = state.view.s * g.step; const cols = { blind: blindPattern(), red: css('--red'), yellow: css('--yellow'), green: css('--green') };
-    for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) {
-      const [px, py] = toS(g.x0 + i * g.step, g.y0 + j * g.step); ctx.fillStyle = cols[shadeOf(g.counts[j][i], g)]; ctx.fillRect(px - s / 2, py - s / 2, s + 0.5, s + 0.5);
-    }
+    // smooth heat (11.12): the grid as a small image, scaled with bilinear smoothing -> no cell steps
+    const img = heatImage(g), s2 = g.step / 2;
+    const [ax, ay] = toS(g.x0 - s2, g.y0 + (g.ny - 1) * g.step + s2), [bx, by] = toS(g.x0 + (g.nx - 1) * g.step + s2, g.y0 - s2);
+    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, ax, ay, bx - ax, by - ay); ctx.restore();
   }
   // markers
   const count = {}; for (const m of state.map.markers) count[m.id] = (count[m.id] || 0) + 1;
   for (const m of state.map.markers) {
-    const pts = corners(m).map(p => toS(p[0], p[1]));
-    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
-    ctx.fillStyle = css('--marker'); ctx.fill();
+    // real ArUco pattern (11.12): white frame, black square, white cells of DICT_4X4_100; the ID on a tag beside it
+    const big = Object.assign({}, m, { length: m.length * 1.28 }), poly = (q) => { ctx.beginPath(); q.forEach((p, i) => { const [x, y] = toS(p[0], p[1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); };
+    poly(corners(big)); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)'; ctx.stroke();
+    poly(corners(m)); ctx.fillStyle = '#111111'; ctx.fill();
+    const cells = arucoCells(m);
+    if (cells) { ctx.fillStyle = '#ffffff'; for (const q of cells) { poly(q); ctx.fill(); } }
+    poly(corners(big));
     if (count[m.id] > 1) { ctx.lineWidth = 3; ctx.strokeStyle = css('--err'); ctx.stroke(); }
     if (m.id === state.sel || m.id === state.sel2) { ctx.lineWidth = 3; ctx.strokeStyle = css('--accent'); ctx.stroke(); }
-    // orientation tick near the edge, so it does not cross the ID (review 24.11, d2)
-    const [cx, cy] = toS(m.x, m.y); const [fx, fy] = toS(m.x + Math.cos(m.rot_z) * m.length * 0.28, m.y + Math.sin(m.rot_z) * m.length * 0.28);
-    const [tx, ty] = toS(m.x + Math.cos(m.rot_z) * m.length * 0.46, m.y + Math.sin(m.rot_z) * m.length * 0.46);
-    ctx.strokeStyle = css('--marker-ink'); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(tx, ty); ctx.stroke();
-    ctx.fillStyle = css('--marker-ink'); ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(m.id), cx, cy);
+    const sy = Math.max(...corners(big).map(p => toS(p[0], p[1])[1])), [tx] = toS(m.x, m.y), ty = sy + 11;   // under the frame on screen, never on it
+    ctx.font = 'bold 11px system-ui'; const t = String(m.id), w = ctx.measureText(t).width + 8;
+    ctx.fillStyle = css('--panel'); ctx.fillRect(tx - w / 2, ty - 8, w, 16); ctx.strokeStyle = css('--line'); ctx.lineWidth = 1; ctx.strokeRect(tx - w / 2, ty - 8, w, 16);
+    ctx.fillStyle = css('--ink'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, tx, ty + 0.5);
     ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
   }
   drawRulers();
