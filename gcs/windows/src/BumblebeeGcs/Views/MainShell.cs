@@ -26,12 +26,13 @@ namespace BumblebeeGcs.Views;
 /// <summary>Главный интерфейс после подключения: сайдбар + контент. Порт MainShell из ContentView.swift.</summary>
 public sealed class MainShell : Grid
 {
-    private enum Section { Dashboard, Flight, Entertainment, Settings }
+    private enum Section { Dashboard, Flight, Flights, Entertainment, Settings }
 
     private static readonly (Section Id, string Label, string Glyph)[] Sections =
     {
         (Section.Dashboard, "Dashboard", IconGlyphs.Dashboard),
         (Section.Flight, "Flight", IconGlyphs.Flight),
+        (Section.Flights, "Flights", IconGlyphs.Flights),
         (Section.Entertainment, "Entertainment", IconGlyphs.Entertainment),
         (Section.Settings, "Settings", IconGlyphs.Wifi),
     };
@@ -46,6 +47,10 @@ public sealed class MainShell : Grid
     // The app's own Stop for a flight program, in the header of every section once «Полёт» was
     // opened: it does not depend on the web page (hidden, busy, broken or under a dialog).
     private readonly MissionApi _missionApi = new();
+    // «Flights»: the records of the flights are taken from the drone into the archive on this PC whatever
+    // section is shown (FlightsSync asks every few seconds; during a flight the drone gives nothing).
+    private readonly FlightsSync _flightsSync = new(new FlightsApi(), new FlightArchive(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "BumblebeeGCS", "Flights")));
     private readonly StackPanel _stopGroup;
     private readonly TextBlock _stopNote;
     private bool _gone;                          // this shell left the window
@@ -56,6 +61,13 @@ public sealed class MainShell : Grid
     // Тревоги поверх любой страницы (как AlarmBanner на Mac): FC потерян у армленного дрона, низкий заряд.
     private readonly AlarmBanner _fcLostBanner = new(IconGlyphs.Error), _lowBatteryBanner = new(IconGlyphs.BatteryUnknown),
         _hotspotBanner = new(IconGlyphs.Wifi);
+    // 1.5.0, over every section: the RC controller (the pilot) or a failsafe flies the armed drone, not the
+    // program. From the telemetry at once; the mission server's word (read with the flights timer) tells an
+    // automatic mode of a failsafe from the program's own landing.
+    private readonly AlarmBanner _rcBanner = new(IconGlyphs.Pilot, Palette.Accent, Palette.Bg);
+    private ServerControl? _serverControl;
+    private RcOperating? _rc;
+    private bool _askingWhoFlies;
 
     public MainShell(AppState app)
     {
@@ -164,7 +176,7 @@ public sealed class MainShell : Grid
         header.Children.Add(reconnect);
         header.Children.Add(rescan);
 
-        var banners = Ui.VStack(0, _fcLostBanner, _lowBatteryBanner, _hotspotBanner);
+        var banners = Ui.VStack(0, _rcBanner, _fcLostBanner, _lowBatteryBanner, _hotspotBanner);
 
         var contentCol = new Grid { Background = Palette.AppGradient() };
         contentCol.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -205,7 +217,12 @@ public sealed class MainShell : Grid
         ssidTimer.Interval = TimeSpan.FromSeconds(15);
         ssidTimer.Tick += (_, _) => { _app.Handoff.RefreshCurrentSsid(); RefreshBanners(); };
         ssidTimer.Start();
-        Unloaded += (_, _) => { ssidTimer.Stop(); _gone = true; };
+        var flightsTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+        flightsTimer.Interval = TimeSpan.FromSeconds(5);
+        flightsTimer.Tick += (_, _) => TakeFlights();
+        flightsTimer.Start();
+        TakeFlights();
+        Unloaded += (_, _) => { ssidTimer.Stop(); flightsTimer.Stop(); _gone = true; };
         _app.Handoff.RefreshCurrentSsid();
         _onConnChanged();
         RefreshBanners();
@@ -214,12 +231,42 @@ public sealed class MainShell : Grid
         // открывает раздел «Полёт» сразу (end-to-end прогоны со встроенной страницей).
         var cli = Environment.GetCommandLineArgs();
         var idx = Array.IndexOf(cli, "--section");
-        ShowSection(idx >= 0 && idx + 1 < cli.Length && cli[idx + 1] == "flight" ? Section.Flight : Section.Dashboard);
+        var wanted = idx >= 0 && idx + 1 < cli.Length ? cli[idx + 1] : "";
+        ShowSection(wanted == "flight" ? Section.Flight : wanted == "flights" ? Section.Flights : Section.Dashboard);
+    }
+
+    /// <summary>One look at the drone's flight records, off the UI thread (files are written and hashed there).</summary>
+    private void TakeFlights()
+    {
+        if (_gone) return;
+        var host = _app.DroneHost;
+        var connected = _app.Connected;
+        _ = Task.Run(() => _flightsSync.TickAsync(host, connected, CancellationToken.None));
+        if (connected) _ = AskWhoFliesAsync(host);
+    }
+
+    /// <summary>The mission server's word on who flies (`control` of its status; a server older than 0.3.0 has
+    /// none). Events are not asked for (since = max): a small reply.</summary>
+    private async Task AskWhoFliesAsync(string host)
+    {
+        if (_askingWhoFlies) return;             // one at a time: a drone that does not answer must not fill the connections
+        _askingWhoFlies = true;
+        try
+        {
+            var reply = await _missionApi.StatusAsync(host, int.MaxValue);
+            if (_gone || host != _app.DroneHost) return;
+            _serverControl = reply.Code == 200 ? RcControl.ParseControl(reply.Json, MonoClock.Now) : null;
+            RefreshBanners();
+        }
+        finally { _askingWhoFlies = false; }
     }
 
     private void RefreshBanners()
     {
         var t = _app.Telemetry;
+        _rc = RcControl.Now(t.Armed, t.Mode, _serverControl, MonoClock.Now);
+        _rcBanner.Set(_rc?.Banner);
+        _stopNote.Text = RcControl.StopNoteNow(_stopNote.Text, _rc, _flightPage?.MissionActive == true);
         _fcLostBanner.Set(t.FcAlarm.BannerVisible ? FcLostAlarm.Text : null);
         _lowBatteryBanner.Set(t.LowBatteryBanner);
         // On a drone's hotspot by choice ("Connect directly") is fine; Windows staying on one is not.
@@ -261,8 +308,8 @@ public sealed class MainShell : Grid
         _flightPage?.NoteStop();                 // a takeoff request that is still on its way must not win
         _stopNote.Text = "sending STOP…";
         var reply = await _missionApi.StopAsync(_app.DroneHost);
-        _stopNote.Text = reply.Code == 200 ? "STOP sent " + DateTime.Now.ToString("HH:mm:ss")
-                                           : "STOP did not reach the drone: use the RC (CH8)";
+        // 1.5.0: with the RC in control the drone's Stop only ends the program -- its reply says so
+        _stopNote.Text = RcControl.StopResult(reply.Code, reply.Json, DateTime.Now.ToString("HH:mm:ss"));
     }
 
     /// <summary>Disconnect takes the Flight page and STOP FLIGHT off the screen while the program
@@ -332,7 +379,7 @@ public sealed class MainShell : Grid
         {
             if (_flightPage is null)
             {
-                var flight = new FlightPage(_app);
+                var flight = new FlightPage(_app, () => _rc);
                 _flightPage = flight;
                 _pageHost.Children.Add(flight);
                 flight.MissionActiveChanged += () => _stopNote.Text = flight.MissionActive ? "flight program running" : "";
@@ -347,6 +394,7 @@ public sealed class MainShell : Grid
         if (_flightPage is not null) _flightPage.Visibility = Visibility.Collapsed;
         UIElement page = id switch
         {
+            Section.Flights => new FlightsPage(_flightsSync),
             Section.Entertainment => new EntertainmentPage(_app),
             Section.Settings => new SettingsPage(_app),
             _ => new DashboardPage(_app),

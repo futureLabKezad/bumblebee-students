@@ -43,6 +43,7 @@ public sealed class FlightPage : Grid
     private const int UnresponsiveLimit = 3;             // «the page does not answer» that many times in a row
 
     private readonly AppState _app;
+    private readonly Func<RcOperating?> _rc;            // 1.5.0: the RC controller is operating (MainShell knows)
     private readonly WebView2 _web = new();
     private readonly TextBlock _note;
     private readonly FlightBridge _bridge;
@@ -71,9 +72,10 @@ public sealed class FlightPage : Grid
     /// <summary>The shell's STOP FLIGHT was pressed: a takeoff still on its way must not win.</summary>
     public void NoteStop() => _bridge.NoteStop();
 
-    public FlightPage(AppState app)
+    public FlightPage(AppState app, Func<RcOperating?>? rc = null)
     {
         _app = app;
+        _rc = rc ?? (() => null);
         _bridge = new FlightBridge(new MissionApi(), ConfirmTakeoffAsync, () => (_app.DroneHost, _app.DroneName));
         _note = Ui.Text("Loading the Flight module…", Fonts.Body, Palette.Muted);
         _note.HorizontalAlignment = HorizontalAlignment.Center;
@@ -215,6 +217,8 @@ public sealed class FlightPage : Grid
         if (Visibility != Visibility.Visible) return "the Flight section is not shown now: open it and check the program again";
         if (_app.IdentityMismatch is not null)
             return "the app is asking whether this is the right drone: answer in its window and check the program again";
+        // 1.5.0: the pilot (or a failsafe) flies the drone -- no takeoff is asked for, before and after the question
+        if (_rc() is { } rc) return rc.TakeoffRefusal;
         return null;
     }
 
