@@ -94,6 +94,9 @@ public sealed class AppState
         // A drone is remembered only once it answered: a mistyped address or a device that
         // is not a drone never becomes the "last drone".
         Telemetry.ConnectionChanged += () => { if (Telemetry.RosConnected) RememberCurrent(); };
+        // The connected drone's row is checked by the open rosbridge socket, not by an extra TCP
+        // probe every 10 s (LivenessRule.NeedsProbe).
+        Scanner.ConnectedLink = () => LivenessRule.LinkOf(Connected, DroneHost, Telemetry.RosConnected);
         _monitor = dq.CreateTimer();
         _monitor.Interval = TimeSpan.FromMilliseconds(500);
         _monitor.Tick += (_, _) => Telemetry.Evaluate(MonoClock.Now);
