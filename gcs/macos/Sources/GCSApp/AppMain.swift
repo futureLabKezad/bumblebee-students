@@ -19,6 +19,7 @@ import AppKit
 enum Section: String, CaseIterable, Identifiable {
     case dashboard = "Dashboard"
     case flight = "Flight"
+    case flights = "Flights"
     case entertainment = "Entertainment"
     case settings = "Settings"
     var id: String { rawValue }
@@ -26,6 +27,7 @@ enum Section: String, CaseIterable, Identifiable {
         switch self {
         case .dashboard: return "gauge.with.dots.needle.bottom.50percent"
         case .flight: return "airplane"
+        case .flights: return "clock.arrow.circlepath"     // the records of the flights
         case .entertainment: return "music.note"
         case .settings: return "wifi"
         }
