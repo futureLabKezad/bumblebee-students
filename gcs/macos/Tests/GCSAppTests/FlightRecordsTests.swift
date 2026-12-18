@@ -39,6 +39,7 @@ private final class FakeDrone: FlightsCommands {
     var receivedCode = 200
     var busyCode = 0                      // not 0: the drone gives no manifest and no file (a mission is on)
     var freeBytes: Int64 = 5_000_000_000
+    var onFile: ((String, Int64, Int) -> Void)?             // (name, offset, number of this file request) before it is answered
 
     func setState(_ id: String, _ state: String?) {
         states.removeAll { $0.id == id }
@@ -90,6 +91,7 @@ private final class FakeDrone: FlightsCommands {
     func file(host: String, id: String, name: String, offset: Int64, length: Int) async -> BytesReply {
         fileCalls += 1
         calls.append("file:\(name):\(offset):\(length)")
+        onFile?(name, offset, fileCalls)
         if fileCalls == failFileCallNo { return BytesReply(code: 0, data: Data(), total: 0, error: "no answer") }
         guard let data = flights[id]?[name] else { return BytesReply(code: 404, data: Data(), total: 0, error: "no such file") }
         let from = Int(offset)
@@ -839,6 +841,302 @@ final class FlightRecordsTests: XCTestCase {
         XCTAssertThrowsError(try a.exportZip(id, to: root + "/out.zip"))
         XCTAssertFalse(fm.fileExists(atPath: root + "/out.zip"))
     }
+
+    // MARK: - After the independent review of 18.12.2026 (ПРОВЕРКА_MAC_FLIGHTS.md)
+
+    /// N1 (С1): a redirection of the drone is never followed -- nothing goes to the address it names,
+    /// neither a GET nor the POST of «received»; the 3xx is a refusal, as on Windows.
+    func testN1ARedirectionIsNeverFollowed() async throws {
+        let local = "127.0.0.1"
+        let elsewhere = try FakeBytesServer()
+        defer { elsewhere.stop() }
+        elsewhere.handler = { _ in (200, Data("{\"flights\":[]}".utf8), "") }
+        let server = try FakeBytesServer()
+        defer { server.stop() }
+        let target = "Location: http://127.0.0.1:\(elsewhere.port)/api/elsewhere\r\n"
+        let api = FlightsAPI(port: Int(server.port))
+        for code in [301, 302, 303, 307, 308] {
+            server.handler = { _ in (code, Data("{\"error\":\"moved\"}".utf8), target) }
+            let listed = await api.list(host: local)
+            let man = await api.manifest(host: local, id: id)
+            let piece = await api.file(host: local, id: id, name: "flight.ulg", offset: 0, length: 10)
+            let marked = await api.received(host: local, id: id, manifestSha: String(repeating: "a", count: 64))
+            XCTAssertEqual([listed.code, man.code, piece.code, marked.code], [code, code, code, code])
+        }
+        XCTAssertEqual(server.requests.count, 20)
+        XCTAssertEqual(elsewhere.requests, [], "a request went where the redirection pointed")
+        // through the whole transfer: a refusal, nothing is written, the drone is not "told"
+        server.handler = { _ in (307, Data(), target) }
+        let row = FlightRow(id: id, state: "closed", startedWall: nil, endedWall: nil, durationS: nil, ok: true, reason: "",
+                            totalSize: 5, files: 1, ulog: false, manifestSha: String(repeating: "a", count: 64), recovered: false)
+        let a = FlightArchive(root: root)
+        let r = try await a.pull(api: api, host: local, row: row, chunkMax: 65536, progress: nil)
+        XCTAssertEqual(r.result, .refused)
+        XCTAssertEqual(everythingUnderTemp(), [])
+        let sync = FlightsSync(api: api, archive: a)
+        await sync.tick(host: local, connected: true)
+        XCTAssertTrue(sync.droneNote.contains("refused"), sync.droneNote)
+        XCTAssertEqual(elsewhere.requests, [])
+    }
+
+    /// N2 (С2): an answer that is larger than the limit is cut where it passes the limit; the rest is not read.
+    func testN2AnAnswerOverTheLimitIsCutNotReadToItsEnd() async throws {
+        let local = "127.0.0.1"
+        let server = try FakeBytesServer()
+        defer { server.stop() }
+        let api = FlightsAPI(port: Int(server.port), timeout: 30, maxReplyBytes: 1000)
+        // exactly the limit is an answer; one byte more is not
+        server.handler = { _ in (200, bytes(1000, 1), "") }
+        let whole = await api.manifest(host: local, id: id)
+        XCTAssertEqual(whole.code, 200); XCTAssertEqual(whole.data.count, 1000)
+        server.handler = { _ in (200, bytes(1001, 1), "") }
+        let over = await api.manifest(host: local, id: id)
+        XCTAssertEqual(over.code, 0); XCTAssertTrue(over.error.contains("too large"), over.error); XCTAssertEqual(over.data.count, 0)
+        // 5000 bytes at once, then 45 000 more at one byte in 0.2 s (2.5 hours): the app must not wait for them
+        server.handler = { _ in (200, bytes(50_000, 2), "") }
+        server.drip = (5000, 0.2)
+        let started = Date()
+        let cut = await api.file(host: local, id: id, name: "flight.ulg", offset: 0, length: 10)
+        XCTAssertEqual(cut.code, 0)
+        XCTAssertTrue(cut.error.contains("too large"), cut.error)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+        XCTAssertEqual(FlightsAPI.defaultMaxReplyBytes, 4 * 1024 * 1024 + 64 * 1024)
+    }
+
+    /// N3 (С2): one request has its seconds IN ALL: an answer that comes by the drop is given up.
+    func testN3ASlowAnswerIsGivenUpAfterTheWholeTime() async throws {
+        let local = "127.0.0.1"
+        let server = try FakeBytesServer()
+        defer { server.stop() }
+        server.handler = { _ in (200, bytes(200, 3), "") }
+        server.drip = (10, 0.2)                               // 38 s for the whole answer; never 1 s without a byte
+        let api = FlightsAPI(port: Int(server.port), timeout: 1.0)
+        let started = Date()
+        let slow = await api.manifest(host: local, id: id)
+        let took = Date().timeIntervalSince(started)
+        XCTAssertEqual(slow.code, 0)
+        XCTAssertFalse(slow.error.contains("too large"), slow.error)
+        XCTAssertGreaterThan(took, 0.8)
+        XCTAssertLessThan(took, 6)
+        XCTAssertEqual(FlightsAPI.defaultTimeout, 15)
+        // the control: the same drops inside the time are an answer
+        server.handler = { _ in (200, bytes(12, 3), "") }
+        let ok = await FlightsAPI(port: Int(server.port), timeout: 10).manifest(host: local, id: id)
+        XCTAssertEqual(ok.code, 200); XCTAssertEqual(ok.data, bytes(12, 3))
+    }
+
+    /// N4: a request whose connection was dropped is sent once more, exactly once; an answered one is never repeated.
+    func testN4ADroppedRequestIsRepeatedExactlyOnce() async throws {
+        let local = "127.0.0.1"
+        let mark = String(repeating: "a", count: 64)
+        // the first «received» is answered: it goes once
+        let answered = try FakeBytesServer()
+        defer { answered.stop() }
+        answered.handler = { _ in (200, Data("{}".utf8), "") }
+        let once = await FlightsAPI(port: Int(answered.port)).received(host: local, id: id, manifestSha: mark)
+        XCTAssertEqual(once.code, 200)
+        XCTAssertEqual(answered.requests.count, 1)
+        // a refusal is an answer too: not repeated
+        answered.handler = { _ in (409, Data("{}".utf8), "") }
+        let refused = await FlightsAPI(port: Int(answered.port)).received(host: local, id: id, manifestSha: mark)
+        XCTAssertEqual(refused.code, 409)
+        XCTAssertEqual(answered.requests.count, 2)
+        // the first one is dropped, the second answered
+        let flaky = try FakeBytesServer()
+        defer { flaky.stop() }
+        let n = Counter()
+        flaky.handler = { _ in n.add(); return n.value % 2 == 1 ? nil : (200, Data("{}".utf8), "") }
+        let second = await FlightsAPI(port: Int(flaky.port)).received(host: local, id: id, manifestSha: mark)
+        XCTAssertEqual(second.code, 200)
+        XCTAssertEqual(flaky.requests.count, 2)
+        // every one is dropped: two tries, then "no answer"
+        let dead = try FakeBytesServer()
+        defer { dead.stop() }
+        dead.handler = { _ in nil }
+        let none = await FlightsAPI(port: Int(dead.port)).received(host: local, id: id, manifestSha: mark)
+        XCTAssertEqual(none.code, 0)
+        XCTAssertEqual(dead.requests.count, 2)
+    }
+
+    /// N5: Finder's .DS_Store among the pieces is not "a file that is not in the manifest"; any other file still is.
+    func testN5FindersFileAmongThePiecesDoesNotStopTheTransfer() async throws {
+        let d = droneWithOneFlight()
+        d.failFileCallNo = 3
+        let a = FlightArchive(root: root)
+        let cut = try await pull(a, d, d.row(id))
+        XCTAssertEqual(cut.result, .interrupted)
+        try Data("Bud1".utf8).write(to: URL(fileURLWithPath: root + "/.part/" + id + "/.DS_Store"))
+        let taken = try await pull(a, d, d.row(id))
+        XCTAssertEqual(taken, PullOutcome(result: .archived, note: "", droneTold: true))
+        assertArchivedRight(d, id)                             // and the archive holds the files of the manifest only
+        // another file among the pieces: the flight is not put into the archive
+        wipe()
+        let d2 = droneWithOneFlight()
+        d2.failFileCallNo = 3
+        let a2 = FlightArchive(root: root)
+        _ = try await pull(a2, d2, d2.row(id))
+        try Data("x".utf8).write(to: URL(fileURLWithPath: root + "/.part/" + id + "/stranger.txt"))
+        let refused = try await pull(a2, d2, d2.row(id))
+        XCTAssertEqual(refused.result, .verifyError)
+        XCTAssertTrue(refused.note.contains("not in the manifest"), refused.note)
+        XCTAssertFalse(a2.has(id))
+    }
+
+    /// N6: a «mission is on» of the Flight page that stayed on does not keep the records away for ever:
+    /// the mission server's own fresh word ends it. Armed is a flight whatever anybody says.
+    func testN6AStuckMissionFlagIsEndedByTheServersWord() {
+        // (armed, missionActive, serverRunning) -> flying
+        let table: [(Bool?, Bool, Bool?, Bool)] = [
+            (false, true, nil, true), (false, true, true, true), (false, true, false, false),      // the stuck flag
+            (nil, true, false, false), (nil, true, nil, true),
+            (false, false, true, true), (nil, false, true, true),                                  // a program this app did not start
+            (false, false, false, false), (false, false, nil, false), (nil, false, nil, false),   // unknown: the drone decides
+            (true, false, false, true), (true, true, false, true), (true, false, nil, true),      // armed
+        ]
+        for (armed, mission, running, want) in table {
+            XCTAssertEqual(FlightGate.flying(armed: armed, missionActive: mission, serverRunning: running), want,
+                           "\(String(describing: armed)) \(mission) \(String(describing: running))")
+        }
+        // the word is used only while it is fresh
+        XCTAssertEqual(FlightGate.runningFreshSeconds, 8.0)
+        XCTAssertEqual(FlightGate.freshRunning(false, at: 100, now: 107.9), false)
+        XCTAssertEqual(FlightGate.freshRunning(true, at: 100, now: 100), true)
+        XCTAssertNil(FlightGate.freshRunning(false, at: 100, now: 108.1))
+        XCTAssertNil(FlightGate.freshRunning(false, at: 100, now: 99))
+        XCTAssertNil(FlightGate.freshRunning(nil, at: 100, now: 101))
+        XCTAssertNil(FlightGate.freshRunning(false, at: nil, now: 101))
+        // an old "not running" does not end the flag
+        XCTAssertTrue(FlightGate.flying(armed: false, missionActive: true, serverRunning: FlightGate.freshRunning(false, at: 100, now: 120)))
+        // `running` of the status: the JSON true or false only
+        XCTAssertEqual(FlightGate.parseRunning(#"{"running":false,"control":{"who":"nobody","mode":""}}"#), false)
+        XCTAssertEqual(FlightGate.parseRunning(#"{"running":true}"#), true)
+        for bad in [nil, "", "not json", "[]", "{}", #"{"running":0}"#, #"{"running":"false"}"#, #"{"running":null}"#] as [String?] {
+            XCTAssertNil(FlightGate.parseRunning(bad), bad ?? "nil")
+        }
+    }
+
+    /// N7: the second line of the transfer, each rule by its own words (the sha256 check behind them is G3).
+    func testN7APieceThatIsBiggerThanAskedIsRefusedAtOnce() async throws {
+        let d = droneWithOneFlight()
+        d.corrupt = { name, _, piece in name == "events.jsonl" ? piece + Data([1, 2, 3]) : piece }
+        let a = FlightArchive(root: root)
+        let r = try await pull(a, d, d.row(id))
+        XCTAssertEqual(r.result, .verifyError)
+        XCTAssertEqual(r.note, "the drone sent a piece of events.jsonl that does not fit its manifest")
+        XCTAssertEqual(fileCalls(d).last, "file:events.jsonl:0:65536", "the transfer went on after the piece that does not fit")
+        XCTAssertFalse(fm.fileExists(atPath: root + "/.part/" + id + "/events.jsonl"))
+        // another total size than the manifest names
+        wipe()
+        let d2 = droneWithOneFlight()
+        d2.totalOverride = 12345
+        let r2 = try await pull(FlightArchive(root: root), d2, d2.row(id))
+        XCTAssertEqual(r2.note, "the drone sent a piece of program.py that does not fit its manifest")
+        XCTAssertEqual(fileCalls(d2).count, 1)
+    }
+
+    func testN8APieceFileLongerThanTheManifestIsTakenAnew() async throws {
+        let d = droneWithOneFlight()
+        d.failFileCallNo = 3                                   // program.py and the first piece of events.jsonl are there
+        let a = FlightArchive(root: root)
+        _ = try await pull(a, d, d.row(id))
+        let path = root + "/.part/" + id + "/program.py"
+        try (fm.contents(atPath: path)! + Data("garbage that makes the file longer than the manifest says".utf8)).write(to: URL(fileURLWithPath: path))
+        d.calls.removeAll()
+        let r = try await pull(a, d, d.row(id))
+        XCTAssertEqual(r.result, .archived, r.note)            // in this same go, not after a verify error
+        XCTAssertTrue(d.calls.contains("file:program.py:0:13"))
+        assertArchivedRight(d, id)
+    }
+
+    func testN9APieceFileThatChangedUnderTheTransferEndsIt() async throws {
+        let d = droneWithOneFlight()
+        let path = root + "/.part/" + id + "/flight.ulg"
+        d.onFile = { name, offset, _ in
+            guard name == "flight.ulg", offset == 65536, let h = FileHandle(forWritingAtPath: path) else { return }
+            h.seekToEndOfFile()
+            h.write(Data([9, 9, 9]))                           // somebody else writes into the piece file
+            h.closeFile()
+        }
+        let a = FlightArchive(root: root)
+        let r = try await pull(a, d, d.row(id))
+        XCTAssertEqual(r.result, .verifyError)
+        XCTAssertEqual(r.note, "a piece file changed under the transfer")
+        XCTAssertFalse(fm.fileExists(atPath: path))
+        XCTAssertFalse(a.has(id))
+        XCTAssertEqual(fileCalls(d).last, "file:flight.ulg:65536:65536")
+        d.onFile = nil
+        let again = try await pull(a, d, d.row(id))
+        XCTAssertEqual(again.result, .archived)
+        assertArchivedRight(d, id)
+    }
+
+    func testN10ANameThatLeavesItsFolderIsNeverAPath() throws {
+        let base = "/tmp/bb_archive"
+        XCTAssertEqual(try FlightArchive.inside(base, "program.py"), base + "/program.py")
+        XCTAssertEqual(try FlightArchive.inside(base, id + ".told"), base + "/" + id + ".told")
+        for bad in ["", ".", "..", "../x", "a/b", "/etc/passwd", "a/../../x", "x/", "/"] {
+            XCTAssertThrowsError(try FlightArchive.inside(base, bad), bad) { XCTAssertEqual($0 as? FlightArchiveError, .leavesItsFolder) }
+        }
+    }
+
+    /// N11: a folder with the flight's name but without a manifest lies in the archive: said in words,
+    /// and what lies there is left alone.
+    func testN11AFolderWithoutAManifestInTheWay() async throws {
+        let d = droneWithOneFlight()
+        try fm.createDirectory(atPath: root + "/" + id, withIntermediateDirectories: true)
+        try Data("mine".utf8).write(to: URL(fileURLWithPath: root + "/" + id + "/notes.txt"))
+        let a = FlightArchive(root: root)
+        let r = try await pull(a, d, d.row(id))
+        XCTAssertEqual(r.result, .verifyError)
+        XCTAssertEqual(r.note, "a folder of this flight without a manifest is already in the archive")
+        XCTAssertFalse(a.has(id))
+        XCTAssertTrue(d.told.isEmpty)
+        XCTAssertEqual(fm.contents(atPath: root + "/" + id + "/notes.txt"), Data("mine".utf8))
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: root + "/" + id), ["notes.txt"])
+    }
+
+    /// N12: a transfer that was stopped (a takeoff, Disconnect) leaves no old percent on the page and goes on later.
+    func testN12AStoppedTransferLeavesNoPercentAndGoesOnLater() async throws {
+        let d = droneWithOneFlight()
+        d.onFile = { _, _, number in
+            if number == 2 { withUnsafeCurrentTask { $0?.cancel() } }      // in the middle: one file is still to come
+        }
+        let sync = FlightsSync(api: d, archive: FlightArchive(root: root))
+        let changes = Counter()
+        sync.onChanged = { changes.add() }
+        let host = self.host
+        await Task { await sync.tick(host: host, connected: true) }.value
+        XCTAssertEqual(d.fileCalls, 2)
+        XCTAssertNil(sync.progress)
+        XCTAssertEqual(sync.lastProblem, "")
+        XCTAssertFalse(sync.archive.has(id))
+        XCTAssertGreaterThan(sync.archive.partBytes(id), 0)
+        XCTAssertGreaterThanOrEqual(changes.value, 2)
+        d.onFile = nil
+        await sync.tick(host: host, connected: true)
+        assertArchivedRight(d, id)
+        XCTAssertEqual(Set(fileCalls(d)).count, fileCalls(d).count, "a piece that had arrived was asked for again")
+    }
+
+    /// N13: the zip takes the manifest and the folder of the flight only when they are a plain file and a plain folder.
+    func testN13AZipDoesNotFollowALinkedManifestOrFolder() async throws {
+        let d = droneWithOneFlight()
+        let a = FlightArchive(root: root)
+        _ = try await pull(a, d, d.row(id))
+        let folder = root + "/" + id
+        try fm.moveItem(atPath: folder + "/manifest.json", toPath: root + "/manifest_elsewhere.json")
+        try fm.createSymbolicLink(atPath: folder + "/manifest.json", withDestinationPath: root + "/manifest_elsewhere.json")
+        XCTAssertThrowsError(try a.exportZip(id, to: root + "/out.zip"))
+        XCTAssertFalse(fm.fileExists(atPath: root + "/out.zip"))
+        try fm.removeItem(atPath: folder + "/manifest.json")
+        try fm.moveItem(atPath: root + "/manifest_elsewhere.json", toPath: folder + "/manifest.json")
+        try a.exportZip(id, to: root + "/out.zip")             // the control: put back, the zip is made
+        try fm.removeItem(atPath: root + "/out.zip")
+        try fm.moveItem(atPath: folder, toPath: root + "/folder_elsewhere")
+        try fm.createSymbolicLink(atPath: folder, withDestinationPath: root + "/folder_elsewhere")
+        XCTAssertThrowsError(try a.exportZip(id, to: root + "/out.zip"))
+        XCTAssertFalse(fm.fileExists(atPath: root + "/out.zip"))
+    }
 }
 
 /// The real thing end to end, without a drone: the app's own code (FlightsAPI, FlightsSync,
@@ -900,13 +1198,20 @@ private final class FakeBytesServer {
     private let queue = DispatchQueue(label: "fake.flights")
     private let listener: NWListener
     private var _requests: [String] = []
-    private var _handler: (String) -> (Int, Data, String) = { _ in (404, Data(), "") }
+    private var _handler: (String) -> (Int, Data, String)? = { _ in (404, Data(), "") }
+    private var _drip: (first: Int, interval: TimeInterval)?
     private(set) var port: UInt16 = 0
 
     var requests: [String] { queue.sync { _requests } }
-    var handler: (String) -> (Int, Data, String) {
+    /// nil: the connection is dropped without an answer.
+    var handler: (String) -> (Int, Data, String)? {
         get { queue.sync { _handler } }
         set { queue.sync { _handler = newValue } }
+    }
+    /// The body comes slowly: `first` bytes with the head, then one byte every `interval` seconds.
+    var drip: (first: Int, interval: TimeInterval)? {
+        get { queue.sync { _drip } }
+        set { queue.sync { _drip = newValue } }
     }
 
     init() throws {
@@ -936,8 +1241,14 @@ private final class FakeBytesServer {
             if let data = data { buffer.append(data) }
             if let (first, body) = Self.parse(buffer) {
                 self._requests.append(first + (body.isEmpty ? "" : " " + body))
-                let (code, payload, extra) = self._handler(first)
+                guard let (code, payload, extra) = self._handler(first) else { connection.cancel(); return }
                 var reply = Data("HTTP/1.1 \(code) X\r\nContent-Length: \(payload.count)\r\n\(extra)Connection: close\r\n\r\n".utf8)
+                if let drip = self._drip {
+                    reply.append(payload.prefix(drip.first))
+                    connection.send(content: reply, completion: .contentProcessed { _ in })
+                    self.dripOut(connection, Data(payload.dropFirst(drip.first)), drip.interval)
+                    return
+                }
                 reply.append(payload)
                 connection.send(content: reply, completion: .contentProcessed { _ in connection.cancel() })
             } else if isComplete || error != nil {
@@ -945,6 +1256,16 @@ private final class FakeBytesServer {
             } else {
                 self.read(connection, buffer)
             }
+        }
+    }
+
+    private func dripOut(_ connection: NWConnection, _ rest: Data, _ interval: TimeInterval) {
+        guard let byte = rest.first else { connection.cancel(); return }
+        queue.asyncAfter(deadline: .now() + interval) { [weak self] in
+            connection.send(content: Data([byte]), completion: .contentProcessed { error in
+                if error != nil { connection.cancel(); return }
+                self?.dripOut(connection, Data(rest.dropFirst()), interval)
+            })
         }
     }
 

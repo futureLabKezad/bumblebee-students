@@ -31,8 +31,30 @@ final class FlightRecordsModel: ObservableObject {
     @Published private(set) var shown = FlightsSync.Shown()
     /// The mission server's word on who flies; nil for a server older than 0.3.0 or no answer.
     @Published private(set) var serverControl: ServerControl?
-    /// The page's own line: a zip was saved, a flight went to the Trash, something failed.
-    @Published var message: (text: String, kind: StatusBanner.Kind)?
+    /// The page's own line: a zip was saved, a flight went to the Trash, something failed. It goes away by itself.
+    @Published private(set) var message: (text: String, kind: StatusBanner.Kind)?
+    private var messageNo = 0
+    private static let messageSeconds: UInt64 = 10
+
+    /// `running` of the mission server's status and when it was read (MonoClock); nil: unknown.
+    private var serverRunning: Bool?
+    private var serverRunningAt: Double?
+
+    /// A flight is on, as far as the app knows (FlightGate): nothing is taken then.
+    func flying(armed: Bool?, missionActive: Bool) -> Bool {
+        FlightGate.flying(armed: armed, missionActive: missionActive,
+                          serverRunning: FlightGate.freshRunning(serverRunning, at: serverRunningAt, now: MonoClock.now))
+    }
+
+    private func say(_ text: String, _ kind: StatusBanner.Kind) {
+        messageNo += 1
+        let no = messageNo
+        message = (text, kind)
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.messageSeconds * 1_000_000_000)
+            if let self = self, self.messageNo == no { self.message = nil }
+        }
+    }
 
     private let mission = MissionAPI()
     private let bin = TrashBin()
@@ -58,7 +80,7 @@ final class FlightRecordsModel: ObservableObject {
     /// on its way stops at its next piece (it goes on after the flight from that byte).
     func look(host: String, connected: Bool, flying: Bool) {
         stopped = false
-        if host != self.host { self.host = host; serverControl = nil }
+        if host != self.host { self.host = host; serverControl = nil; serverRunning = nil; serverRunningAt = nil }
         if flying { looking?.cancel() }
         if !lookingNow {
             lookingNow = true
@@ -77,6 +99,8 @@ final class FlightRecordsModel: ObservableObject {
         stopped = true
         looking?.cancel()
         serverControl = nil
+        serverRunning = nil
+        serverRunningAt = nil
     }
 
     /// The mission server's word on who flies (`control` of its status; a server older than 0.3.0 has
@@ -88,6 +112,8 @@ final class FlightRecordsModel: ObservableObject {
         let reply = await mission.status(host: host, since: Int64(Int32.max))
         if stopped || host != self.host { return }
         serverControl = reply.code == 200 ? RcControl.parseControl(reply.json, now: MonoClock.now) : nil
+        serverRunning = reply.code == 200 ? FlightGate.parseRunning(reply.json) : nil
+        serverRunningAt = serverRunning == nil ? nil : MonoClock.now
     }
 
     func showArchive() {
@@ -101,7 +127,7 @@ final class FlightRecordsModel: ObservableObject {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             NSWorkspace.shared.open(url)
         } catch {
-            message = ("The archive folder cannot be opened: " + error.localizedDescription, .error)
+            say("The archive folder cannot be opened: " + error.localizedDescription, .error)
         }
     }
 
@@ -118,9 +144,9 @@ final class FlightRecordsModel: ObservableObject {
                 } catch { return error.localizedDescription }
             }.value
             if let failure = failure {
-                message = ("The zip was not saved: " + failure, .error)
+                say("The zip was not saved: " + failure, .error)
             } else {
-                message = ("Saved: " + path, .success)
+                say("Saved: " + path, .success)
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
             }
         }
@@ -130,9 +156,9 @@ final class FlightRecordsModel: ObservableObject {
     func delete(_ v: FlightRecordView) {
         do {
             try sync.archive.delete(v.id, recycler: bin)
-            message = ("Moved to the Trash: " + v.id, .info)
+            say("Moved to the Trash: " + v.id, .info)
         } catch {
-            message = ("The flight was not deleted: " + error.localizedDescription, .error)
+            say("The flight was not deleted: " + error.localizedDescription, .error)
         }
         showArchive()
     }

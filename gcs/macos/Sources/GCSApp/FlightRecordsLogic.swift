@@ -143,8 +143,31 @@ enum FlightArchiveError: Error, LocalizedError, Equatable {
 /// A flight is on: a mission of this app runs, or the vehicle is armed. The app then takes no
 /// record (the drone refuses too; this is the app's own rule on top of that).
 enum FlightGate {
-    static func flying(armed: Bool?, missionActive: Bool) -> Bool {
-        missionActive || armed == true
+    /// The mission server's own word "a program runs" is used this long after it was read.
+    static let runningFreshSeconds = 8.0
+
+    /// `missionActive`: what the «Flight» page of this app last saw. It is set back only when that page asks
+    /// the drone again, so it can stay on after the flight (the page sleeps or was reloaded).
+    /// `serverRunning`: `running` of the mission server's status as this section read it itself, nil when
+    /// unknown. A fresh "false" of the drone ends a stuck `missionActive`; an armed vehicle is a flight
+    /// whatever anybody says. With everything unknown the app does not hold itself back: the drone decides
+    /// (it gives no record while a mission is on or the vehicle is armed).
+    static func flying(armed: Bool?, missionActive: Bool, serverRunning: Bool? = nil) -> Bool {
+        armed == true || serverRunning == true || (missionActive && serverRunning != false)
+    }
+
+    /// `running` as read at `at`, or nil when it is too old (or from the future) to be used.
+    static func freshRunning(_ running: Bool?, at: Double?, now: Double) -> Bool? {
+        guard let running = running, let at = at, now - at >= 0, now - at <= runningFreshSeconds else { return nil }
+        return running
+    }
+
+    /// `running` of a status reply of the mission server: the JSON true or false, else nil.
+    static func parseRunning(_ statusJson: String?) -> Bool? {
+        guard let text = statusJson, !text.isEmpty,
+              let root = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
+              JSONKind.isBool(root["running"]) else { return nil }
+        return root["running"] as? Bool
     }
 }
 
@@ -313,7 +336,7 @@ final class FlightArchive: @unchecked Sendable {
     }
 
     /// `name` as one entry of `root`, or an error: nothing is ever written outside the archive.
-    private static func inside(_ root: String, _ name: String) throws -> String {
+    static func inside(_ root: String, _ name: String) throws -> String {
         guard !name.isEmpty, !name.contains("/"), name != ".", name != ".." else { throw FlightArchiveError.leavesItsFolder }
         let full = URL(fileURLWithPath: root).appendingPathComponent(name).standardizedFileURL.path
         guard full.hasPrefix(root + "/"), (full as NSString).lastPathComponent == name, full == root + "/" + name else {
@@ -466,9 +489,14 @@ final class FlightArchive: @unchecked Sendable {
         if !wrong.isEmpty { return bad(row.id, "sha256 differs: " + wrong.joined(separator: ", ")) }
         let listed = Set(manifest.files.map(\.path))
         for name in try fm.contentsOfDirectory(atPath: part) where name != "manifest.json" && !listed.contains(name) {
+            // Finder leaves this file in a folder a person opened: it is not a file of the drone, and it is not kept
+            if name == ".DS_Store" { try fm.removeItem(atPath: part + "/" + name); continue }
             return bad(row.id, "a file that is not in the manifest lies among the pieces")
         }
         try fm.createDirectory(atPath: root, withIntermediateDirectories: true)
+        if exists(try folderOf(row.id)) {                    // not has(): a folder without a manifest lies in the way
+            return bad(row.id, "a folder of this flight without a manifest is already in the archive")
+        }
         try fm.moveItem(atPath: part, toPath: folderOf(row.id))      // one step: the archive never holds half a flight
         setBad(row.id, false)
         let toldNow = await tell(api, host, row.id)
@@ -554,6 +582,12 @@ final class FlightArchive: @unchecked Sendable {
                 throw FlightArchiveError.zipFailed(f.path + " is not a file of this flight")
             }
             entries.append(id + "/" + f.path)
+        }
+        for own in [folder, folder + "/manifest.json"] {
+            let want: FileAttributeType = own == folder ? .typeDirectory : .typeRegular
+            guard (try? fm.attributesOfItem(atPath: own))?[.type] as? FileAttributeType == want else {
+                throw FlightArchiveError.zipFailed("the folder of this flight or its manifest is a link")
+            }
         }
         let tmp = zipPath + ".tmp.zip"
         if exists(tmp) { try fm.removeItem(atPath: tmp) }
@@ -777,6 +811,8 @@ final class FlightsSync: @unchecked Sendable {
                 if outcome.result == .interrupted || outcome.result == .refused { break }   // away or busy: the next tick goes on
             }
         } catch is CancellationError {
+            set { $0.progress = nil }                        // stopped (a takeoff, Disconnect): no old percent stays on the page
+            onChanged?()
         } catch {
             set { $0.lastProblem = "the archive on this Mac: " + error.localizedDescription; $0.progress = nil }
             onChanged?()

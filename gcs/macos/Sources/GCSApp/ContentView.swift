@@ -111,7 +111,7 @@ struct MainShell: View {
                 // One look at the drone's flight records and at who flies, every 5 s.
                 while !Task.isCancelled {
                     records.look(host: app.droneHost, connected: app.connected,
-                                 flying: FlightGate.flying(armed: telemetry.armed, missionActive: flight.missionActive))
+                                 flying: records.flying(armed: telemetry.armed, missionActive: flight.missionActive))
                     try? await Task.sleep(nanoseconds: 5_000_000_000)
                 }
             }
