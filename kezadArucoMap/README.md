@@ -1,45 +1,33 @@
-# ArUco Marker Map — KEZAD Polygon
+# ArUco Marker Map — generic test map
 
-This repository contains the ArUco marker map for the **KEZAD indoor flight polygon**, used for autonomous navigation with the [Bumblebee](https://github.com/futureLabKezad/bumblebee-students) drone platform.
+`map.txt` is a **generic test map** of 20 ArUco markers for the [Bumblebee](https://github.com/futureLabKezad/bumblebee-students) drone:
+use it to learn the map format, in examples and as a template. **It is not the map of a real field.**
 
----
+A real field is always different: markers are never laid exactly on a grid, and every site has its own layout. On each site the markers are
+**measured** (tape measure from marker 0, with the heading of every marker), the map is made in the **Flight** section of the Bumblebee GCS
+(map editor: distances between markers, grid templates, duplicate IDs marked) and sent to the drone through the mission server. The drone's
+detector takes a new map only while the drone is on the ground and disarmed (see [docs/SOFTWARE.md](../docs/SOFTWARE.md), section 2.5).
+A program then checks it flies on the right map with `drone.require_map('<map name>')`.
 
-## Map
+## Format
 
-The map consists of **7 markers** placed across the polygon floor. All positions are measured from **marker ID 0**, located at the takeoff origin.
-
-```
-# id    length    x       y      z    rot_z   rot_y   rot_x
-0       0.19      0       0      0    1.571    0       0
-1       0.29      0       0.7    0    1.571    0       0
-2       0.29      0       1.4    0    1.571    0       0
-3       0.29      0       2.1    0    1.571    0       0
-11      0.29     -1.0     0.7    0    1.571    0       0
-12      0.29     -1.0     1.4    0    1.571    0       0
-13      0.29     -1.0     2.1    0    1.571    0       0
+One marker per line: `id  length  x  y  z  rot_z  rot_y  rot_x` (metres and radians). `x`, `y` are measured from **marker 0**, the takeoff
+origin; +X forward, +Y left. Marker 0 is printed at **0.19 m**, the others at **0.29 m**. Dictionary: 4×4 (`DICT_4X4_100`, IDs 0–99).
+All 8 columns are required: the drone's detector skips a shorter line without an error.
 
 ```
-
-All markers lie flat on the floor (`z = 0`) and are rotated 90° around the Z axis (`rot_z = 1.571 rad`) to match the expected orientation of the `aruco_pose` package.
-
-Marker **ID 0** (origin) is printed at **0.19 m**, all others at **0.29 m**.
-
----
-
-## Usage
-
-Reference this map in your `aruco.launch`:
-
-```xml
-<param name="map" value="$(find your_package)/maps/map.txt"/>
+# id  length    x         y         z         rot_z     rot_y     rot_x
+0     0.190     0.000     0.000     0.000     1.571     0.000     0.000
+1     0.290     0.000     0.730     0.000     1.571     0.000     0.000
+2     0.290     0.000     1.420     0.000     1.571     0.000     0.000
+...
 ```
 
-This map can also be used as a **template** for configuring ArUco maps in other indoor environments — simply replace the coordinates with measurements from your own space.
-
----
+`map.txt` here has IDs 0–19 on a 0.36–0.73 m grid with `z = 0`. The map built into the drone image
+(`drone/ros2_ws/src/aruco_pose/map/map.txt`) has the same positions, but marker 20 instead of 17 and `z = -0.32` (the marker plane relative to
+the drone's zero), so the two files are not interchangeable as they are.
 
 ## Related
 
-- [Bumblebee Students Repository](https://github.com/futureLabKezad/bumblebee-students)
-- For flashing instructions:
-👉 **[Bumblebee Students Wiki](https://github.com/futureLabKezad/bumblebee-students/wiki)**
+- [docs/SOFTWARE.md](../docs/SOFTWARE.md) — positioning, the detector and the mission server
+- [Bumblebee Students Wiki](https://github.com/futureLabKezad/bumblebee-students/wiki)

@@ -29,6 +29,9 @@ Publishes:
 """
 
 import collections
+import hashlib
+import json
+import time
 import math
 import numpy as np
 import cv2
@@ -36,11 +39,77 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, QoSReliabilityPolicy, QoSHistoryPolicy
 from sensor_msgs.msg import Image, CameraInfo
-from std_msgs.msg import Int32, Bool
+from std_msgs.msg import Int32, Bool, String
 from mavros_msgs.msg import State
 from geometry_msgs.msg import TransformStamped, Pose, Point, Quaternion, PoseWithCovarianceStamped
 from tf2_ros import TransformBroadcaster, Buffer, TransformListener
 from aruco_pose.msg import MarkerArray as ArucoMarkerArray, Marker as ArucoMarker
+
+
+
+# --- map on the fly (plan step 6, 17.11.2026): copied from bb_mission/detector_reload.py ---
+RESET_ATTRS = {'_yaw_world': None, '_yaw_world_locked': False, '_yaw_world_lock_start': None, '_yaw_lock_via_single': False, '_last_pub_pos': None, '_last_pub_t': None, '_outlier_count': 0, '_pause_until': 0.0, '_pose_smooth_pos': None, '_pose_smooth_q': None}
+RESET_CLEAR = ('_yaw_single_samples', '_single_streak_pos', '_single_streak_t', '_last_marker_tvec')
+
+
+def _f(v, d):
+    s = '%.*f' % (d, v)
+    return s[1:] if s.startswith('-') and float(s) == 0.0 else s
+
+
+def yaw_of(qx, qy, qz, qw):
+    return math.atan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz))
+
+
+def canonical_sha(rows, z):
+    """rows: [(id, length, x, y, rot_z)] in message order; same text as bbmap.canonical_lines."""
+    lines = []
+    for i, length, x, y, rz in rows:
+        rz = math.atan2(math.sin(rz), math.cos(rz))
+        if rz <= -math.pi:
+            rz = math.pi
+        lines.append('%d\t%s\t%s\t%s\t%s\t%s\t0.000\t0.000' % (i, _f(length, 3), _f(x, 3), _f(y, 3), _f(z, 3), _f(rz, 4)))
+    return hashlib.sha256(('\n'.join(lines) + '\n').encode('ascii')).hexdigest()
+
+
+def check_rows(rows):
+    """Problems of a received map (list of str); empty = fine."""
+    errs = []
+    if not rows:
+        errs.append('пустая карта')
+    if len(rows) > 100:
+        errs.append('больше 100 меток')
+    seen = set()
+    for i, length, x, y, rz in rows:
+        if i in seen:
+            errs.append('метка %d дважды' % i)
+        seen.add(i)
+        if not all(math.isfinite(v) for v in (length, x, y, rz)):
+            errs.append('метка %d: не число' % i)
+        elif not 0.03 <= length <= 1.0:
+            errs.append('метка %d: сторона %.3f' % (i, length))
+    return errs
+
+
+def decide(rows, z, armed):
+    """-> (accept, status dict for /aruco_detect/map_status)."""
+    if armed:
+        return False, {'accepted': False, 'reason': 'дрон взведён: карта во время полёта не меняется'}
+    errs = check_rows(rows)
+    if errs:
+        return False, {'accepted': False, 'reason': '; '.join(errs[:5])}
+    return True, {'accepted': True, 'sha': canonical_sha(rows, z), 'n': len(rows), 'ids': sorted(r[0] for r in rows)}
+
+
+def reset_state(node):
+    """Forget everything learnt from the old map (call after the map is replaced)."""
+    for k, v in RESET_ATTRS.items():
+        if hasattr(node, k):
+            setattr(node, k, v)
+    for k in RESET_CLEAR:
+        obj = getattr(node, k, None)
+        if obj is not None and hasattr(obj, 'clear'):
+            obj.clear()
 
 
 def rvec_to_quaternion(rvec):
@@ -128,6 +197,7 @@ _SINGLE_MARKER_REPROJ_CAP   = 60.0     # absolute ceiling regardless of size
 _VEL_LIMIT_MPS              = 2.5      # reject pose if implied speed exceeds this (multi)
 _VEL_LIMIT_SINGLE_MPS       = 1.0      # 2026-06-05: relaxed back from 0.7
 _OUTLIER_PAUSE_S            = 0.5      # quiet window after 3 consecutive outliers
+_SUSPECT_SIGMA_XY           = 1.0      # r2jv1 18.11 (B1): single-marker pose over the speed limit -> published with xy sigma 1.0 m, not dropped
 # Low-pass smoothing applied to PUBLISHED pose only when n_used == 1. With
 # alpha=0.3 at ~6 Hz publish rate, the time-constant is ~0.5 s — enough to
 # smooth IPPE corner-jitter while still letting the drone track real motion.
@@ -148,6 +218,12 @@ _YAW_LOCK_SINGLE_MAX_DEV    = math.radians(30.0)  # observation rejected if too 
 # are only consulted when errors are within this ratio (near-frontal views).
 _IPPE_AMBIG_RATIO           = 1.5
 _YAW_DISAMBIG_TOL_RAD       = math.pi / 6.0   # 30 deg — IPPE candidate must land within
+_JOINT_RMS_ENTER_PX         = 3.5      # r2jd2 17.11: joint PnP used from RMS <= 3.5 px ...
+_JOINT_RMS_EXIT_PX          = 5.0      # ... and kept while RMS <= 5 px (hysteresis)
+_JOINT_SIGMA_K               = 6.0      # xy sigma >= K * rms * depth / fx
+_JOINT_FALLBACK_SIGMA        = 0.30     # mean pose when the joint pose is rejected (>= 2 markers)
+_MAP_MISMATCH_PX             = 2.5      # median joint RMS over 2 s above this -> /aruco_detect/map_mismatch True
+_MAP_MISMATCH_CLEAR_PX       = 2.0
 _YAW_RESET_GAP_S            = 5.0      # vision silent for this long → drop the lock
 
 
@@ -238,6 +314,9 @@ class ArucoDetectNode(Node):
         self.full_rate_when_armed = bool(self.get_parameter('full_rate_when_armed').value)
         self._fcu_mode = ''
         self._fcu_armed = False
+        self._fcu_connected = False   # r2jv11m2 (M1): FCU state unknown until the first /mavros/state
+        self._map_pending = None      # r2jv11m3: the last map refused only for 'no FCU state'; decided at the first connected state
+        self._wake_until = 0.0  # F1: monotonic time until which a preflight wake keeps detection on
         self._image_sub = None      # created/destroyed by _apply_detection_gate
         self._img_qos = None        # stored so the sub can be recreated
         self.map_frame_id = self.get_parameter('map_frame_id').value
@@ -463,6 +542,11 @@ class ArucoDetectNode(Node):
             Int32, '/aruco_detect/markers_used', 10)
         self.yaw_locked_pub = self.create_publisher(
             Bool, '/aruco_detect/yaw_locked', 10)
+        # map on the fly: the answer "map <sha>, N markers, accepted" for the GCS (latched)
+        from rclpy.qos import QoSDurabilityPolicy as _Durability
+        self.map_status_pub = self.create_publisher(String, '/aruco_detect/map_status', QoSProfile(
+            reliability=QoSReliabilityPolicy.RELIABLE, history=QoSHistoryPolicy.KEEP_LAST, depth=1,
+            durability=_Durability.TRANSIENT_LOCAL))
 
         # External-coordinate-system gate state
         self._last_marker_tvec = {}            # marker_id -> last accepted tvec (3,)
@@ -475,6 +559,7 @@ class ArucoDetectNode(Node):
         self._last_pub_t = None                # t_sec
         self._outlier_count = 0
         self._pause_until = 0.0                # while t_now < pause_until, suppress pose
+        self._gate_suspect = False             # r2jv1 (B1): last gate call let a single-marker pose through as 'suspect'
         self._pose_smooth_pos = None           # LP-smoothed XYZ for single-marker publishes
         self._pose_smooth_q = None             # LP-smoothed quaternion for single-marker publishes
         # Single-marker pre-yaw-lock streak buffer (z-jump self-lock incident
@@ -514,15 +599,20 @@ class ArucoDetectNode(Node):
         # A 5 Hz timer applies the gate (create/destroy the image subscription)
         # from a timer callback rather than from _state_cb, to avoid mutating
         # subscriptions re-entrantly from another callback.
+        # r2jv11m2 23.11 (M1): /mavros/state is subscribed always - the map on the fly needs armed AND connected
+        # even with gate_by_flight_state=False; the detection gate below uses the state only when gated.
+        from rclpy.qos import QoSDurabilityPolicy
+        state_qos = QoSProfile(
+            reliability=QoSReliabilityPolicy.RELIABLE,
+            history=QoSHistoryPolicy.KEEP_LAST,
+            depth=1,
+            durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
+        )
+        self.create_subscription(State, '/mavros/state', self._state_cb, state_qos)
         if self.gate_by_flight_state:
-            from rclpy.qos import QoSDurabilityPolicy
-            state_qos = QoSProfile(
-                reliability=QoSReliabilityPolicy.RELIABLE,
-                history=QoSHistoryPolicy.KEEP_LAST,
-                depth=1,
-                durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
-            )
-            self.create_subscription(State, '/mavros/state', self._state_cb, state_qos)
+            # F1 (09.11.2026): drone.check_aruco() publishes True here while it
+            # waits for markers before arming; each message keeps detection on 5 s.
+            self.create_subscription(Bool, '/aruco_detect/wake', self._wake_cb, 10)
             self.create_timer(0.2, self._apply_detection_gate)
 
         self.get_logger().info(
@@ -533,10 +623,24 @@ class ArucoDetectNode(Node):
     def _state_cb(self, msg):
         self._fcu_mode = str(msg.mode)
         self._fcu_armed = bool(msg.armed)
+        self._fcu_connected = bool(msg.connected)   # r2jv11m2 (M1): MAVROS reports armed=False while disconnected
+        if self._map_pending is not None and self._fcu_connected:
+            # r2jv11m3: a map that came before the FCU state (latched map at detector start) is decided now, as any map:
+            # accepted only if not armed and valid, otherwise refused and forgotten. connected=true always carries armed.
+            pending, self._map_pending = self._map_pending, None
+            self._map_cb(pending)
+
+    WAKE_HOLD_S = 5.0
+
+    def _wake_cb(self, msg):
+        if bool(msg.data):
+            self._wake_until = time.monotonic() + self.WAKE_HOLD_S
 
     def _detect_full_rate(self):
         """True when detection is warranted (autonomous mission armed/OFFBOARD)."""
         if not self.gate_by_flight_state:
+            return True
+        if time.monotonic() < self._wake_until:
             return True
         if self._fcu_mode == 'OFFBOARD':
             return True
@@ -622,18 +726,49 @@ class ArucoDetectNode(Node):
             self._undistort_logged = True
 
     def _map_cb(self, msg):
-        self.map_markers = {}
+        # Map on the fly (plan step 6, 17.11.2026): refused while armed, checked,
+        # the pose state of the old map is reset, the answer with the map's sha
+        # goes to /aruco_detect/map_status (latched) for the GCS.
+        rows = []
         for m in msg.markers:
-            # Build 4x4 transform from marker pose in map frame
-            p = m.pose.position
             q = m.pose.orientation
-            R = quaternion_to_rotation_matrix(q.x, q.y, q.z, q.w)
-            T = np.eye(4)
-            T[:3, :3] = R
-            T[:3, 3] = [p.x, p.y, p.z]
-            self.map_markers[m.id] = {'length': m.length, 'T': T}
-        self.get_logger().info(f'Received map with {len(self.map_markers)} markers: {list(self.map_markers.keys())}')
-        self._rebuild_board()
+            rows.append((int(m.id), float(m.length), float(m.pose.position.x), float(m.pose.position.y),
+                         yaw_of(q.x, q.y, q.z, q.w)))
+        z = float(msg.markers[0].pose.position.z) if msg.markers else -0.32
+        if not getattr(self, '_fcu_connected', False):
+            # r2jv11m2 23.11 (M1): FCU state unknown (no /mavros/state yet) or connection lost; MAVROS then reports
+            # armed=False (sys_status publish_disconnection), so "not armed" proves nothing: refuse, keep the map.
+            # r2jv11m3: remember it; the first connected /mavros/state decides it (see _state_cb).
+            self._map_pending = msg
+            accept, status = False, {'accepted': False, 'reason': 'нет связи с полётным контроллером: карта не меняется; '
+                                     'ждёт связи и будет принята, только если дрон не взведён'}
+        else:
+            self._map_pending = None   # r2jv11m3: a map decided with the FCU state cancels an older waiting one
+            accept, status = decide(rows, z, bool(self._fcu_armed))
+        if accept:
+            new_markers = {}
+            for m in msg.markers:
+                # Build 4x4 transform from marker pose in map frame
+                p = m.pose.position
+                q = m.pose.orientation
+                R = quaternion_to_rotation_matrix(q.x, q.y, q.z, q.w)
+                T = np.eye(4)
+                T[:3, :3] = R
+                T[:3, 3] = [p.x, p.y, p.z]
+                new_markers[m.id] = {'length': m.length, 'T': T}
+            self.map_markers = new_markers
+            reset_state(self)
+            # r2jv11m 23.11: jd2 state learnt from the old map too (joint PnP RMS history and hysteresis); the flag
+            # _map_mismatch is left: the next check on the new map clears it and publishes False
+            self._joint_active = False
+            if getattr(self, '_joint_rms_hist', None) is not None:
+                self._joint_rms_hist.clear()
+            self._rebuild_board()
+            self.get_logger().info(f'Map on the fly: {len(self.map_markers)} markers, sha {status["sha"][:12]}')
+        else:
+            self.get_logger().warn('Map on the fly REFUSED: %s' % status.get('reason'))
+        status['stamp'] = time.time()
+        self.map_status_pub.publish(String(data=json.dumps(status, ensure_ascii=False)))
 
     def _rebuild_board(self):
         """Build cv2.aruco.Board from current map_markers for refineDetectedMarkers."""
@@ -985,6 +1120,7 @@ class ArucoDetectNode(Node):
         jumps over 1 m, so we tighten the limit to 1.5 m/s. Three consecutive
         outliers force a quiet window.
         """
+        self._gate_suspect = False   # r2jv1 (B1)
         if t_now < self._pause_until:
             return False
         limit = _VEL_LIMIT_SINGLE_MPS if n_markers <= 1 else _VEL_LIMIT_MPS
@@ -992,6 +1128,12 @@ class ArucoDetectNode(Node):
             dt = t_now - self._last_pub_t
             if 0.0 < dt <= 1.0:
                 v = float(np.linalg.norm(np.asarray(pos) - self._last_pub_pos)) / dt
+                if v > limit and n_markers <= 1:
+                    # r2jv1 (B1): do not drop a single-marker pose (a pause > 0.4 s makes PX4 reset xy to the next vision pose);
+                    # publish it with a large xy sigma and let it be the gate reference. Not counted as an outlier (no 0.5 s pause).
+                    self._gate_suspect = True
+                    self._outlier_count = 0
+                    return True
                 if v > limit:
                     self._outlier_count += 1
                     if self._outlier_count >= 3:
@@ -1003,7 +1145,94 @@ class ArucoDetectNode(Node):
         self._outlier_count = 0
         return True
 
-    def _publish_fused_map_pose(self, candidates, header, markers_used, single_marker_ok):
+    def _solve_joint_map_pose(self, ids, corners, camera_frame, positions, quaternions):
+        """r2jd2 (17.11, Claude «Симулятор», SIM TEST): ONE PnP over the corners of ALL used map markers (map-frame object
+        points), started from the mean of the per-marker poses. Returns dict(pos, quat, rms, zc, fx, used) or None; 'used'
+        follows the RMS hysteresis (enter <= _JOINT_RMS_ENTER_PX, keep <= _JOINT_RMS_EXIT_PX)."""
+        T_cam_base = self._lookup_cam_to_base(camera_frame)
+        if T_cam_base is None or self.camera_matrix is None:
+            return None
+        obj, img = [], []
+        for mid, c in zip(ids, corners):
+            mk = self.map_markers.get(int(mid))
+            if mk is None:
+                return None
+            m = float(mk['length']) * 0.5
+            for (px, py), uv in zip(((-m, m), (m, m), (m, -m), (-m, -m)), c):
+                obj.append((mk['T'] @ np.array([px, py, 0.0, 1.0]))[:3])
+                img.append(uv)
+        obj = np.array(obj, dtype=np.float64)
+        img = np.array(img, dtype=np.float64)
+        if self._undistort_map1 is not None and self._K_undist is not None:
+            K_pnp, D_pnp = self._K_undist, self._D_zero
+        else:
+            K_pnp = self.camera_matrix
+            D_pnp = self.dist_coeffs if self.dist_coeffs is not None else np.zeros(5)
+        p0 = np.mean(positions, axis=0)
+        q0 = quaternions[0]
+        qs = np.zeros(4, dtype=np.float64)
+        for q in quaternions:
+            qs += q if np.dot(q, q0) >= 0 else -q
+        qs = qs / np.linalg.norm(qs)
+        T_map_base0 = np.eye(4)
+        T_map_base0[:3, :3] = quaternion_to_rotation_matrix(qs[0], qs[1], qs[2], qs[3])
+        T_map_base0[:3, 3] = p0
+        T_cam_map0 = np.linalg.inv(T_map_base0 @ np.linalg.inv(T_cam_base))
+        rvec0, _ = cv2.Rodrigues(T_cam_map0[:3, :3])
+        tvec0 = T_cam_map0[:3, 3].reshape(3, 1).copy()
+        try:
+            ok, rvec, tvec = cv2.solvePnP(obj, img, K_pnp, D_pnp, rvec0, tvec0,
+                                          useExtrinsicGuess=True, flags=cv2.SOLVEPNP_ITERATIVE)
+        except cv2.error:
+            return None
+        if not ok:
+            return None
+        proj, _ = cv2.projectPoints(obj, rvec, tvec, K_pnp, D_pnp)
+        rms = float(np.sqrt(np.mean(np.sum((proj.reshape(-1, 2) - img) ** 2, axis=1))))
+        R_cm, _ = cv2.Rodrigues(rvec)
+        zc = float(np.mean((R_cm @ obj.T + tvec.reshape(3, 1))[2]))
+        if not np.isfinite(rms) or zc <= 0.0:
+            self._joint_active = False
+            return None
+        hist = getattr(self, '_joint_rms_hist', None)
+        if hist is None:
+            hist = self._joint_rms_hist = collections.deque(maxlen=400)
+        hist.append((time.monotonic(), rms))
+        lim = _JOINT_RMS_EXIT_PX if getattr(self, '_joint_active', False) else _JOINT_RMS_ENTER_PX
+        used = rms <= lim
+        self._joint_active = used
+        T_cam_map = np.eye(4)
+        T_cam_map[:3, :3] = R_cm
+        T_cam_map[:3, 3] = tvec.flatten()
+        T_map_base = np.linalg.inv(T_cam_map) @ T_cam_base
+        qx, qy, qz, qw = rotation_matrix_to_quaternion(T_map_base[:3, :3])
+        return {'pos': T_map_base[:3, 3].copy(), 'quat': np.array([qx, qy, qz, qw], dtype=np.float64),
+                'rms': rms, 'zc': zc, 'fx': float(K_pnp[0, 0]), 'used': used}
+
+    def _check_map_mismatch(self):
+        """r2jd2: «map != field» signal from the joint-PnP RMS of the last 2 s."""
+        hist = getattr(self, '_joint_rms_hist', None)
+        if not hist:
+            return
+        now = time.monotonic()
+        recent = [r for (t, r) in hist if now - t <= 2.0]
+        if len(recent) < 10:
+            return
+        med = float(np.median(recent))
+        flagged = getattr(self, '_map_mismatch', False)
+        if not hasattr(self, '_map_mismatch_pub'):
+            self._map_mismatch_pub = self.create_publisher(Bool, '/aruco_detect/map_mismatch', 10)
+        if not flagged and med > _MAP_MISMATCH_PX:
+            self._map_mismatch = True
+            self._map_mismatch_pub.publish(Bool(data=True))
+            self.get_logger().warn('aruco_detect: MAP != FIELD? joint PnP rms median %.2f px over 2 s (> %.1f)' % (med, _MAP_MISMATCH_PX))
+        elif flagged and med < _MAP_MISMATCH_CLEAR_PX:
+            self._map_mismatch = False
+            self._map_mismatch_pub.publish(Bool(data=False))
+            self.get_logger().info('aruco_detect: map mismatch cleared (rms median %.2f px)' % med)
+        self.get_logger().info('aruco_detect: joint rms median %.2f px (2 s, n=%d)' % (med, len(recent)), throttle_duration_sec=5.0)
+
+    def _publish_fused_map_pose(self, candidates, header, markers_used, single_marker_ok, joint_in=None):
         """Publish a single fused map pose with adaptive covariance.
 
         candidates: list of (pos:ndarray(3), quat:ndarray(4)) — one per visible map marker.
@@ -1020,6 +1249,7 @@ class ArucoDetectNode(Node):
         positions = np.array([c[0] for c in candidates])
         quaternions = np.array([c[1] for c in candidates])
 
+        jinfo = None   # r2jd2
         if len(candidates) >= 2:
             median = np.median(positions, axis=0)
             mask = np.linalg.norm(positions - median, axis=1) <= 0.5
@@ -1027,6 +1257,12 @@ class ArucoDetectNode(Node):
                 return None
             positions = positions[mask]
             quaternions = quaternions[mask]
+            if joint_in is not None:   # r2jd2: joint PnP over the markers kept by the median test
+                sel = np.where(mask)[0]
+                if len(sel) >= 2:
+                    jinfo = self._solve_joint_map_pose([joint_in[0][k] for k in sel], [joint_in[1][k] for k in sel],
+                                                       joint_in[2], positions, quaternions)
+                    self._check_map_mismatch()
 
         pos_avg = np.mean(positions, axis=0)
         q0 = quaternions[0]
@@ -1034,6 +1270,9 @@ class ArucoDetectNode(Node):
         for q in quaternions:
             q_sum += q if np.dot(q, q0) >= 0 else -q
         q_norm = q_sum / np.linalg.norm(q_sum)
+        mean_xy = np.asarray(pos_avg[:2], dtype=np.float64).copy()   # r2jd2
+        if jinfo is not None and jinfo['used']:   # r2jd2: the joint pose replaces the mean
+            pos_avg, q_norm = jinfo['pos'], jinfo['quat']
 
         # Number of markers actually used (after outlier reject).
         n_used = int(positions.shape[0])
@@ -1070,6 +1309,18 @@ class ArucoDetectNode(Node):
             cov[35] = 0.05 ** 2
         cov[21] = 1e6
         cov[28] = 1e6
+        if n_used >= 2:   # r2jd2: xy covariance from the joint fit, not from the marker count alone
+            s_cnt = math.sqrt(cov[0])
+            if jinfo is not None and jinfo['used']:
+                s = max(s_cnt, _JOINT_SIGMA_K * jinfo['rms'] * jinfo['zc'] / max(jinfo['fx'], 1.0),
+                        0.5 * float(np.linalg.norm(np.asarray(jinfo['pos'][:2]) - mean_xy)))
+            else:
+                s = max(s_cnt, _JOINT_FALLBACK_SIGMA)
+            cov[0] = s * s
+            cov[7] = s * s
+        if n_used <= 1 and self._gate_suspect:   # r2jv1 (B1): large xy sigma instead of dropping the pose
+            cov[0] = max(cov[0], _SUSPECT_SIGMA_XY ** 2)
+            cov[7] = max(cov[7], _SUSPECT_SIGMA_XY ** 2)
 
         # Hybrid output: smooth single-marker frames (kills high-frequency PnP
         # corner jitter that the controller would otherwise chase as real motion),
@@ -1077,7 +1328,12 @@ class ArucoDetectNode(Node):
         # for flight scripts that work between marker columns). The smoothing
         # buffer is seeded from any successful publish so the next single-marker
         # frame doesn't snap back to a stale value.
-        if n_used <= 1 and self._pose_smooth_pos is not None:
+        if n_used <= 1 and self._gate_suspect:
+            # r2jv11 19.11 (D1): a suspect single-marker pose goes out as it is (xy sigma 1.0) and does NOT enter the
+            # smoothing state, so the outlier does not leak into the next frames that go out with sigma 0.30
+            pos_pub = pos_avg
+            q_pub = q_norm
+        elif n_used <= 1 and self._pose_smooth_pos is not None:
             a = _SINGLE_MARKER_LP_ALPHA
             self._pose_smooth_pos = a * pos_avg + (1.0 - a) * self._pose_smooth_pos
             q_blend = q_norm if np.dot(q_norm, self._pose_smooth_q) >= 0 else -q_norm
@@ -1129,7 +1385,8 @@ class ArucoDetectNode(Node):
         if suppress_publish:
             # Still update yaw lock + velocity-gate history on raw observation.
             yaw_obs = yaw_from_quat(np.array(q_norm, dtype=np.float64))
-            self._update_yaw_lock(yaw_obs, n_used, t_now)
+            if not self._gate_suspect:   # r2jv11 (D2): the yaw of a suspect pose does not enter the yaw lock
+                self._update_yaw_lock(yaw_obs, n_used, t_now)
             self._last_pub_pos = pos_avg.copy()
             self._last_pub_t = t_now
             return None
@@ -1158,7 +1415,8 @@ class ArucoDetectNode(Node):
         # gate next frame compares against RAW pose so smoothing doesn't hide
         # real outliers — that's why _last_pub_pos stores pos_avg, not pos_pub.
         yaw_obs = yaw_from_quat(np.array(q_pub, dtype=np.float64))
-        self._update_yaw_lock(yaw_obs, n_used, t_now)
+        if not self._gate_suspect:   # r2jv11 (D2): the yaw of a suspect pose does not enter the yaw lock
+            self._update_yaw_lock(yaw_obs, n_used, t_now)
         self._last_pub_pos = pos_avg.copy()
         self._last_pub_t = t_now
 
@@ -1445,6 +1703,7 @@ class ArucoDetectNode(Node):
         map_marker_corners = []
         map_marker_lengths = []
         map_marker_errs = []
+        map_marker_ids = []   # r2jd2
         # (rvec, tvec, length) for every successfully posed marker — used for
         # axis rendering on the debug image without a second solvePnP call.
         axes_data = []
@@ -1510,6 +1769,7 @@ class ArucoDetectNode(Node):
                                 map_marker_corners.append(c.copy())
                                 map_marker_lengths.append(float(marker.length))
                                 map_marker_errs.append(float(err_px))
+                                map_marker_ids.append(int(marker_id))   # r2jd2
 
                 markers_msg.markers.append(marker)
 
@@ -1566,7 +1826,8 @@ class ArucoDetectNode(Node):
             cam_pos = self._publish_fused_map_pose(
                 map_pose_candidates, msg.header,
                 markers_used=markers_used,
-                single_marker_ok=single_marker_ok)
+                single_marker_ok=single_marker_ok,
+                joint_in=(map_marker_ids, map_marker_corners, msg.header.frame_id))   # r2jd2
             # If we rejected the frame, count it for vpe_fix as no markers used.
             if cam_pos is None:
                 markers_used = 0

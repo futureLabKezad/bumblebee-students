@@ -18,7 +18,7 @@ else
     HN=$(hostname)
     MC=$(cat /sys/class/net/wlan0/address 2>/dev/null)
 fi
-[ "$HN" = bumblebee-e6b1 ] && [ "$MC" = 2c:cf:67:d7:e6:b1 ] || { echo "BBM_STOP wrong_host name=$HN"; exit 4; }
+[ "$HN" = bumblebee-e6b1 ] && [ "$MC" = 02:00:00:00:e6:b1 ] || { echo "BBM_STOP wrong_host name=$HN"; exit 4; }
 S="$R/home/lb/bb_stage/bb_mission_$STAMP"
 [ ! -e "$S" ] || { echo "BBM_STOP stage_folder_exists $S"; exit 4; }
 n=0

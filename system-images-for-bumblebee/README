@@ -28,4 +28,4 @@ xz -dc bumblebee-1.0.1-rpi5.img.xz | sudo dd of=/dev/sdX bs=4M status=progress c
 
 Before 1.0.1 the image was `V1.0.0-beta` (`.img.gz`): every drone flashed from it had the same name (`Bumblebee-4`), SSH keys and machine-id. It stays available for rollback (see [download.md](download.md)).
 
-The release image is built reproducibly from the V1.0.0-beta base by `drone/image/make_release_image.sh` and checked by `drone/image/verify_release_image.sh` (82 checks).
+The release image is built reproducibly from the V1.0.0-beta base by `drone/image/make_release_image.sh` and checked by `drone/image/verify_release_image.sh` (82 checks). These build scripts are kept in tag [`v1.0.2`](https://github.com/futureLabKezad/bumblebee-students/tree/v1.0.2/drone/image); `main` now holds the newer lab line, which they do not build.

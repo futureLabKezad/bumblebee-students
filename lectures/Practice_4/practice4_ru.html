@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Обучение работе с дроном «Шмель» — Практика 4</title>
+<style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif; color: #1b1b1b; font-size: 12.2pt; line-height: 1.38; }
+.page { width: 210mm; height: 297mm; position: relative; overflow: hidden; page-break-after: always; padding: 0 13mm; }
+.hd { height: 34mm; position: relative; border-bottom: 1.6mm solid #241b1b; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.hd .t1, .hd .t2 { font-family: "Comic Sans MS", sans-serif; font-weight: 700; font-size: 17pt; line-height: 1.15; }
+.hd .t3 { font-family: "Comic Sans MS", sans-serif; font-size: 12.5pt; margin-top: 2mm; }
+.hd .logo { position: absolute; right: 0; top: 7mm; width: 19mm; }
+.hd .tag { position: absolute; left: 0; top: 9mm; background: #f6d25a; border: 0.5mm solid #222; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; font-family: "Comic Sans MS", sans-serif; font-size: 9.5pt; font-weight: 700; padding: 2.2mm 4mm; transform: rotate(-3deg); }
+.ft { position: absolute; left: 13mm; right: 13mm; bottom: 0; height: 17mm; border-top: 1.6mm solid #241b1b; display: flex; align-items: center; justify-content: space-between; font-family: "Comic Sans MS", sans-serif; font-weight: 700; font-size: 13pt; }
+.ft .next::after { content: "  ➜"; color: #e9b52f; font-size: 16pt; }
+.body { padding-top: 5mm; }
+h2 { font-family: "Comic Sans MS", sans-serif; font-size: 13.5pt; margin: 4mm 0 1.5mm; display: flex; align-items: center; gap: 2.5mm; }
+h2::before { content: ""; width: 5mm; height: 5mm; border-radius: 50%; background: #f2c14e; border: 0.4mm solid #b88a14; flex: none; }
+p { margin: 1mm 0 2mm; }
+ul { margin: 1mm 0 2mm; padding-left: 6mm; } li { margin: 0.6mm 0; }
+.step { display: flex; gap: 3mm; align-items: flex-start; margin: 2.6mm 0; }
+.num { flex: none; width: 8mm; height: 8mm; border-radius: 50%; background: #f2c14e; border: 0.45mm solid #a87d10; font-family: "Comic Sans MS", sans-serif; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 11pt; }
+.step b { font-family: "Comic Sans MS", sans-serif; }
+code, .chip { font-family: Menlo, Consolas, monospace; font-size: 10.2pt; }
+.chip { display: inline-block; background: #111; color: #fff; border-radius: 2.5mm; padding: 1mm 3mm; margin: 0.6mm 0; }
+pre { background: #111; color: #f2f2f2; border-radius: 3mm; padding: 3.5mm 4.5mm; font-family: Menlo, Consolas, monospace; font-size: 10pt; line-height: 1.45; margin: 2mm 0; white-space: pre; }
+pre .c { color: #8a8a8a; } pre .k { color: #ff79c6; } pre .f { color: #66d9ef; } pre .n { color: #f1c75b; }
+.kv { display: grid; grid-template-columns: 62mm 1fr; gap: 2.2mm 4mm; align-items: center; margin: 2mm 0; }
+.note { border: 0.5mm solid #c9c9c9; border-radius: 3.5mm; padding: 3mm 4mm; background: #fafafa; }
+.warnbox { background: #f6d25a; border-radius: 3mm; padding: 2.5mm 4mm; font-weight: 600; }
+.shot { width: 100%; border-radius: 2.5mm; border: 0.4mm solid #333; display: block; }
+table { border-collapse: separate; border-spacing: 0 1.6mm; width: 100%; }
+th { background: #111; color: #fff; text-align: left; padding: 2mm 3mm; font-weight: 700; }
+th:first-child { border-radius: 2.5mm 0 0 2.5mm; } th:last-child { border-radius: 0 2.5mm 2.5mm 0; }
+td { border-top: 0.45mm solid #222; border-bottom: 0.45mm solid #222; padding: 2mm 3mm; }
+td:first-child { border-left: 0.45mm solid #222; border-radius: 2.5mm 0 0 2.5mm; font-weight: 600; }
+td:last-child { border-right: 0.45mm solid #222; border-radius: 0 2.5mm 2.5mm 0; }
+.fill { display: inline-block; min-width: 38mm; border-bottom: 0.4mm solid #333; height: 5mm; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+.toc { margin-top: 10mm; font-family: "Comic Sans MS", sans-serif; font-weight: 700; font-size: 13pt; }
+.toc div { display: flex; justify-content: space-between; margin: 7mm 2mm; }
+.cover .title { font-family: "Comic Sans MS", sans-serif; font-weight: 800; font-size: 23pt; line-height: 1.05; -webkit-text-stroke: 0.25mm #111; }
+.cover .prac { position: absolute; right: 13mm; top: 22mm; font-family: "Comic Sans MS", sans-serif; font-weight: 800; font-size: 25pt; -webkit-text-stroke: 0.25mm #111; }
+.cover .art { position: absolute; left: 6mm; right: 6mm; top: 36mm; bottom: 26mm; border: 0.7mm solid #222; background: url(img/cover_art.jpg) center/cover; }
+.cover .sub { position: absolute; left: 0; right: 0; bottom: 9mm; text-align: center; font-family: "Comic Sans MS", sans-serif; font-weight: 700; font-size: 15pt; }
+.back { background: #f29a2e; }
+.back img { position: absolute; right: 12mm; top: 10mm; width: 70mm; }
+.small { font-size: 10.5pt; color: #444; }
+.quiz li { margin: 3.2mm 0; font-weight: 600; }
+.ans { display: block; border-bottom: 0.35mm dotted #777; height: 6mm; }
+</style></head><body>
+<!-- 1 обложка -->
+<div class="page cover">
+  <div class="title" style="position:absolute;left:8mm;top:8mm">Обучение работе<br>с дроном «Шмель»</div>
+  <img src="img/logo_dark_t.png" style="position:absolute;right:16mm;top:5mm;width:19mm">
+  <div class="prac">Практика 4</div>
+  <div class="art"></div>
+  <div class="sub">Автономный полёт: программируем миссии в Полётной студии</div>
+</div>
+
+<!-- 2 содержание -->
+<div class="page">
+  <div class="hd"><div class="t1">Обучение работе с дроном «Шмель»</div><div class="t2">Практика 4</div><div class="t3">Содержание</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="toc">
+    <div><span>Введение: как дрон летает сам</span><span>1</span></div>
+    <div><span>Открываем Полётную студию</span><span>2</span></div>
+    <div><span>Первая программа полёта</span><span>3</span></div>
+    <div><span>Задание 1 и Задание 2</span><span>4</span></div>
+    <div><span>Задание 3: ловушка</span><span>5</span></div>
+    <div><span>Карта меток и тепловая карта</span><span>6</span></div>
+    <div><span>Задание 4: соревнование «Курьер»</span><span>7</span></div>
+    <div><span>Правила дрона и готовые сценарии</span><span>8</span></div>
+    <div><span>Ожидаемый результат и вопросы для самопроверки</span><span>9</span></div>
+  </div>
+</div>
+
+<!-- 3 введение -->
+<div class="page">
+  <div class="hd"><div class="t1">Обучение работе с дроном «Шмель»</div><div class="t2">Практика 4</div><div class="t3">Введение</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <h2>Цель занятия</h2>
+    <p>На этом занятии вы пишете программы на Python, по которым «Шмель» летает <b>сам</b>: взлетает, пролетает над метками на полу и садится. Каждая программа сначала летит в симуляции <b>Полётной студии</b> — с теми же ограничениями, что у настоящего дрона.</p>
+    <h2>Чему научитесь</h2>
+    <ul>
+      <li>Пользоваться командами дрона: <code>takeoff</code>, <code>fly_to_marker</code>, <code>hover</code>, <code>land_on_marker</code></li>
+      <li>Строить маршрут из списка с циклом <code>for</code></li>
+      <li>Читать предполётную проверку и исправлять ошибки</li>
+      <li>Сравнивать алгоритмы маршрута: по списку, «ближайший сосед», полный перебор</li>
+    </ul>
+    <h2>Как дрон понимает, где он?</h2>
+    <p>В помещении нет GPS. У «Шмеля» есть <b>камера, смотрящая вниз</b>. На полу лежат <b>ArUco-метки</b> — чёрно-белые квадраты, у каждого свой номер. Дрон знает, где лежит каждая метка (<b>карта меток</b>), поэтому, когда камера видит метки, дрон знает своё положение.</p>
+    <img class="shot" src="img/drone_3d.png" style="margin-top:3mm">
+    <p class="small">«Шмель» в Полётной студии: синяя рамка на полу — то, что видит камера, пунктирный круг — где она хорошо читает метки. Белый треугольник на крышке показывает перёд.</p>
+    <div class="warnbox">Больше меток в кадре — дрон увереннее знает, где он. Меньше двух — опасно.</div>
+  </div>
+  <div class="ft"><span>1</span><span class="next">Дальше</span></div>
+</div>
+
+<!-- 4 студия -->
+<div class="page">
+  <div class="hd"><div class="t1">Обучение работе с дроном «Шмель»</div><div class="t2">Практика 4</div><div class="t3">Открываем Полётную студию</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <div class="step"><div class="num">1</div><div>Откройте папку <b>Shmel_stazhirovka</b> и дважды щёлкните <code>flight.html</code>. Она откроется в Chrome (нужен интернет).</div></div>
+    <div class="step"><div class="num">2</div><div>Дождитесь надписи справа вверху <span class="chip">Python ready</span></div></div>
+    <div class="step"><div class="num">3</div><div>Откройте файл задания из папки <b>tasks</b>, скопируйте весь текст и вставьте в окно Program. Нажмите <span class="chip">▶ Simulate</span> или <b>Ctrl+Enter</b>.</div></div>
+    <img class="shot" src="img/studio_overview.png" style="margin:3mm 0">
+    <div class="kv small" style="grid-template-columns: 8mm 1fr; gap:1.4mm 3mm">
+      <div class="num" style="width:6.5mm;height:6.5mm;font-size:9pt">1</div><div><b>Program</b> — здесь пишется код на Python. Наберите <code>drone.</code>, чтобы увидеть команды.</div>
+      <div class="num" style="width:6.5mm;height:6.5mm;font-size:9pt">2</div><div><b>Simulate</b> — проверяет код и запускает полёт в симуляции.</div>
+      <div class="num" style="width:6.5mm;height:6.5mm;font-size:9pt">3</div><div><b>example</b> — готовые сценарии: квадрат, змейка, периметр…</div>
+      <div class="num" style="width:6.5mm;height:6.5mm;font-size:9pt">4</div><div><b>▶</b> — смотреть полёт в реальном времени (×1). График — высота и число меток в кадре.</div>
+      <div class="num" style="width:6.5mm;height:6.5mm;font-size:9pt">5</div><div><b>Pre-flight check</b> — предполётная проверка: ошибки и предупреждения с номером строки и подсказкой, как исправить.</div>
+      <div class="num" style="width:6.5mm;height:6.5mm;font-size:9pt">6</div><div><b>3D / Top / Side / Follow</b> — откуда смотреть на полёт. Тащите мышью — поворот, колёсико — приближение.</div>
+      <div class="num" style="width:6.5mm;height:6.5mm;font-size:9pt">7</div><div><b>Flight preview</b> — «Шмель», ArUco-метки и путь, раскрашенный по числу меток в кадре.</div>
+    </div>
+  </div>
+  <div class="ft"><span>2</span><span class="next">Дальше</span></div>
+</div>
+
+<!-- 5 первая программа -->
+<div class="page">
+  <div class="hd"><div class="t1">Обучение работе с дроном «Шмель»</div><div class="t2">Практика 4</div><div class="t3">Первая программа полёта</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <h2>Программа: tasks/1_first_flight.py</h2>
+<pre><span class="k">import</span> drone
+
+drone.<span class="f">require_map</span>(<span class="n">'field_real'</span>)          <span class="c"># у дрона должна быть эта карта</span>
+<span class="k">if not</span> drone.<span class="f">check_aruco</span>(timeout=<span class="n">10</span>):    <span class="c"># видит метку 0 под собой?</span>
+    exit(<span class="n">1</span>)
+
+<span class="k">try</span>:
+    drone.<span class="f">takeoff</span>(height=<span class="n">0.9</span>)             <span class="c"># подняться на 0,9 м</span>
+    drone.<span class="f">hover</span>(<span class="n">1.0</span>)                      <span class="c"># подождать 1 с</span>
+    <span class="k">if</span> drone.<span class="f">fly_to_marker</span>(<span class="n">2</span>, speed=<span class="n">0.10</span>):
+        drone.<span class="f">hover</span>(<span class="n">2.0</span>)
+        drone.<span class="f">fly_to_marker</span>(<span class="n">0</span>, speed=<span class="n">0.10</span>)
+<span class="k">finally</span>:
+    drone.<span class="f">land_on_marker</span>(<span class="n">0</span>)              <span class="c"># садимся ВСЕГДА</span></pre>
+    <h2>Главное в программе</h2>
+    <div class="kv">
+      <span class="chip">check_aruco()</span><span>дрон стоит на метке 0 и должен видеть её до взлёта</span>
+      <span class="chip">takeoff(height)</span><span>взлёт; можно от 0,5 до 1,3 м</span>
+      <span class="chip">fly_to_marker(id, speed)</span><span>лететь к метке; вернёт <b>True</b>, если долетел</span>
+      <span class="chip">hover(seconds)</span><span>висеть на месте</span>
+      <span class="chip">try: … finally:</span><span>посадка в <b>finally</b> выполнится, даже если что-то пошло не так</span>
+    </div>
+    <div class="note"><b>Скорость:</b> настоящий дрон летает медленно — <b>0,1 м/с</b> (10 см в секунду). Отрезок 1 м — около 15 с. В студии полёт идёт в реальном времени — наберитесь терпения!</div>
+  </div>
+  <div class="ft"><span>3</span><span class="next">Дальше</span></div>
+</div>
+
+<!-- 6 задания 1-2 -->
+<div class="page">
+  <div class="hd"><div class="t1">Обучение работе с дроном «Шмель»</div><div class="t2">Практика 4</div><div class="t3">Задание 1 и Задание 2</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <h2>Задание 1 — Измените маршрут (7 мин)</h2>
+    <div class="step"><div class="num">1</div><div>Вставьте <code>tasks/1_first_flight.py</code> и нажмите <b>Simulate</b>. Посмотрите полёт кнопкой ▶.</div></div>
+    <div class="step"><div class="num">2</div><div>Замените <code>2</code> в <code>fly_to_marker(2, …)</code> на другую метку, например <code>5</code> или <code>10</code>.</div></div>
+    <div class="step"><div class="num">3</div><div>Запустите снова. Запишите время полёта из результатов: <span class="fill"></span> с</div></div>
+    <h2>Задание 2 — Маршрут из списка и цвета (8 мин)</h2>
+<pre>ROUTE = [<span class="n">1</span>, <span class="n">5</span>, <span class="n">6</span>, <span class="n">2</span>, <span class="n">1</span>]
+<span class="k">for</span> m <span class="k">in</span> ROUTE:
+    <span class="k">if not</span> drone.<span class="f">fly_to_marker</span>(m, speed=<span class="n">0.10</span>):
+        <span class="k">break</span>
+    <span class="k">if</span> m % <span class="n">2</span> == <span class="n">0</span>:
+        drone.<span class="f">led_solid</span>(<span class="n">0</span>, <span class="n">255</span>, <span class="n">0</span>)     <span class="c"># чётная метка: зелёный</span>
+    <span class="k">else</span>:
+        drone.<span class="f">led_solid</span>(<span class="n">0</span>, <span class="n">0</span>, <span class="n">255</span>)     <span class="c"># нечётная метка: синий</span></pre>
+    <div class="step"><div class="num">1</div><div>Вставьте <code>tasks/2_route_and_colour.py</code>, запустите.</div></div>
+    <div class="step"><div class="num">2</div><div>Составьте свой маршрут из 5 меток. Добавьте красный <code>(255, 0, 0)</code> для метки 0.</div></div>
+    <div class="step"><div class="num">3</div><div>Ваш маршрут: <span class="fill" style="min-width:60mm"></span> &nbsp; время: <span class="fill" style="min-width:20mm"></span> с</div></div>
+    <p class="small">В симуляции свет не показывается — его видно только на настоящем дроне.</p>
+  </div>
+  <div class="ft"><span>4</span><span class="next">Дальше</span></div>
+</div>
+
+<!-- 7 ловушка -->
+<div class="page">
+  <div class="hd"><div class="t1">Обучение работе с дроном «Шмель»</div><div class="t2">Практика 4</div><div class="t3">Задание 3: ловушка</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <div class="two">
+      <div>
+        <h2>Задание 3 — Найдите две ошибки (5 мин)</h2>
+<pre style="font-size:9pt"><span class="k">import</span> drone
+
+drone.<span class="f">require_map</span>(<span class="n">'field_real'</span>)
+drone.<span class="f">takeoff</span>(height=<span class="n">0.9</span>)
+drone.<span class="f">fly_to_marker</span>(<span class="n">3</span>, speed=<span class="n">0.5</span>)
+drone.<span class="f">hover</span>(<span class="n">2.0</span>)</pre>
+        <div class="step"><div class="num">1</div><div>Вставьте <code>tasks/3_trap.py</code> и нажмите <b>Simulate</b>.</div></div>
+        <div class="step"><div class="num">2</div><div>Откройте <b>Pre-flight check</b>. Прочитайте каждую красную строку: что не так и <b>How to fix</b> (как исправить).</div></div>
+        <div class="step"><div class="num">3</div><div>Исправьте обе ошибки, пока не появится <b>Ready</b>.</div></div>
+        <p>Ошибка 1: <span class="fill" style="min-width:50mm"></span></p>
+        <p>Ошибка 2: <span class="fill" style="min-width:50mm"></span></p>
+        <h2>Зачем ограничения?</h2>
+        <p class="small">Настоящий дрон в комнате опасен. <b>Сторож</b> на дроне отказывает слишком быструю команду и сажает дрон, если программа закончилась в воздухе. Студия показывает то же самое до настоящего полёта.</p>
+      </div>
+      <img class="shot" src="img/trap_errors.png">
+    </div>
+  </div>
+  <div class="ft"><span>5</span><span class="next">Дальше</span></div>
+</div>
+
+<!-- 8 карта -->
+<div class="page">
+  <div class="hd"><div class="t1">Обучение работе с дроном «Шмель»</div><div class="t2">Практика 4</div><div class="t3">Карта меток и тепловая карта</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <div class="two">
+      <div>
+        <h2>Вкладка Map</h2>
+        <p>Здесь все ArUco-метки поля сверху, с номерами. Метку можно передвинуть, добавить или измерить расстояние (щёлкните одну метку, потом Shift+щелчок по другой).</p>
+        <h2>Тепловая карта</h2>
+        <p>Цвет показывает, сколько меток видит камера в каждой точке поля на вашей высоте взлёта:</p>
+        <table>
+          <tr><th>Цвет</th><th>Меток в кадре</th></tr>
+          <tr><td>серый</td><td>меньше 0,5 — слепо</td></tr>
+          <tr><td>красный</td><td>0,5–1,5 — ненадёжно</td></tr>
+          <tr><td>оранжевый</td><td>около 1,5–2,5</td></tr>
+          <tr><td>зелёный</td><td>2,5 и больше — надёжно</td></tr>
+        </table>
+        <div class="step"><div class="num">?</div><div>Передвиньте ползунок <b>takeoff height</b> с 0,6 до 1,2 м. Что стало с зелёной областью? <span class="fill" style="min-width:45mm"></span></div></div>
+      </div>
+      <img class="shot" src="img/map_heat.png">
+    </div>
+  </div>
+  <div class="ft"><span>6</span><span class="next">Дальше</span></div>
+</div>
+
+<!-- 9 курьер -->
+<div class="page">
+  <div class="hd"><div class="t1">Обучение работе с дроном «Шмель»</div><div class="t2">Практика 4</div><div class="t3">Задание 4: соревнование «Курьер»</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <h2>Соревнование (10 мин)</h2>
+    <p>Дрон — курьер. Он должен облететь метки-<b>заказы</b> <code>[7, 10, 5, 8, 2, 9]</code> и вернуться на метку 0. <b>Побеждает самый быстрый полёт без ошибок.</b></p>
+    <ul><li>скорость не больше <b>0,1 м/с</b>, вся программа не дольше <b>300 с</b></li><li>вы выбираете <b>порядок</b> заказов — в этом весь секрет</li></ul>
+    <div class="step"><div class="num">1</div><div>Вставьте <code>tasks/4_courier_starter.py</code>. Он летит по порядку списка. Запустите и запишите время: <span class="fill" style="min-width:20mm"></span> с</div></div>
+    <div class="step"><div class="num">2</div><div>Поменяйте порядок вручную. Посмотрите на вкладку Map: какие метки рядом?</div></div>
+    <div class="step"><div class="num">3</div><div><b>Путь программиста:</b> пусть порядок выберет программа. Подсказка:</div></div>
+<pre>x, y = drone.<span class="f">marker_xy</span>(<span class="n">7</span>)               <span class="c"># где лежит метка 7</span>
+d = math.<span class="f">hypot</span>(x1 - x2, y1 - y2)          <span class="c"># расстояние между двумя точками</span></pre>
+    <p>Идея 1: из текущей точки всегда лететь к <b>ближайшему</b> оставшемуся заказу. Идея 2: перебрать <b>все</b> порядки (6! = 720) и взять самый короткий.</p>
+    <table>
+      <tr><th>Попытка</th><th>Порядок меток</th><th>Время, с</th></tr>
+      <tr><td>1</td><td></td><td></td></tr>
+      <tr><td>2</td><td></td><td></td></tr>
+      <tr><td>3</td><td></td><td></td></tr>
+    </table>
+    <div class="note small"><b>Загадка:</b> поставьте высоту взлёта 0,9 м вместо 1,1 м. Почему курьер застревает? (Посмотрите на тепловую карту.)</div>
+  </div>
+  <div class="ft"><span>7</span><span class="next">Дальше</span></div>
+</div>
+
+<!-- 10 правила -->
+<div class="page">
+  <div class="hd"><div class="t1">Обучение работе с дроном «Шмель»</div><div class="t2">Практика 4</div><div class="t3">Правила дрона и готовые сценарии</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <h2>Правила дрона (студия их проверяет)</h2>
+    <table>
+      <tr><th>Правило</th><th>Почему</th></tr>
+      <tr><td>скорость ≤ 0,1 м/с</td><td>только эта скорость проверена на настоящем дроне</td></tr>
+      <tr><td>высота 0,3–1,2 м</td><td>только этот диапазон проверен на настоящем дроне</td></tr>
+      <tr><td>программа ≤ 300 с</td><td>сторож времени на дроне сажает его через 300 с после взлёта</td></tr>
+      <tr><td>посадка в finally</td><td>дрон не должен оставаться в воздухе после программы</td></tr>
+      <tr><td>import: drone, time, math, random</td><td>в программе полёта разрешены только эти модули</td></tr>
+    </table>
+    <div class="two" style="margin-top:2mm">
+      <div>
+        <h2>Готовые сценарии</h2>
+        <p class="small">Выберите в списке <b>example</b> или откройте папку <b>examples</b>.</p>
+        <ul class="small">
+          <li><b>square</b> — квадрат из 4 меток</li>
+          <li><b>snake</b> — змейка по рядам туда-обратно</li>
+          <li><b>perimeter</b> — облёт по краю</li>
+          <li><b>height steps</b> — сколько меток видно на 0,6 / 0,9 / 1,2 м</li>
+          <li><b>careful</b> — посадка, если меток меньше двух</li>
+          <li><b>lights and sound</b> — цвета и сигналы</li>
+          <li><b>time limit</b> — домой через 150 с</li>
+        </ul>
+      </div>
+      <div><img class="shot" src="img/snake_top.png" style="margin-top:6mm"><p class="small">«snake» сверху (вид Top): путь раскрашен по числу меток в кадре.</p></div>
+    </div>
+  </div>
+  <div class="ft"><span>8</span><span class="next">Дальше</span></div>
+</div>
+
+<!-- 11 итог -->
+<div class="page">
+  <div class="hd"><div class="t1">Обучение работе с дроном «Шмель»</div><div class="t2">Практика 4</div><div class="t3">Ожидаемый результат и самопроверка</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <h2>Ожидаемый результат</h2>
+    <ul>
+      <li>Задания 1 и 2 летят в симуляции с <b>0 ошибок</b></li>
+      <li>в Задании 3 вы нашли и исправили обе ошибки</li>
+      <li>ваш «Курьер» облетает все 6 заказов и возвращается — быстрее заготовки</li>
+    </ul>
+    <h2>Вопросы для самопроверки</h2>
+    <ol class="quiz">
+      <li>Как «Шмель» узнаёт, где он, в помещении без GPS?<span class="ans"></span></li>
+      <li>Что возвращает <code>drone.fly_to_marker(5, speed=0.10)</code> и когда?<span class="ans"></span></li>
+      <li>Зачем посадку пишут в <code>finally</code>?<span class="ans"></span></li>
+      <li>Что значит красный участок пути?<span class="ans"></span></li>
+      <li>Почему курьер застрял на 0,9 м, а на 1,1 м нет?<span class="ans"></span></li>
+      <li>Почему «всегда к ближайшей метке» не всегда даёт самый короткий маршрут?<span class="ans"></span></li>
+    </ol>
+    <h2>Самооценка</h2>
+    <p class="small">5–6 верных ответов: вы готовы летать по программе на настоящем дроне вместе с инструктором. 3–4: перечитайте страницы 3–6. Меньше 3: пройдите практику ещё раз по шагам.</p>
+  </div>
+  <div class="ft"><span>9</span><span>Конец практики 4</span></div>
+</div>
+
+<!-- 12 задняя -->
+<div class="page back"><img src="img/logo_white_t.png"></div>
+</body></html>

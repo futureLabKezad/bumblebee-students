@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Bumblebee Drone Training — Practice 4</title>
+<style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif; color: #1b1b1b; font-size: 12.2pt; line-height: 1.38; }
+.page { width: 210mm; height: 297mm; position: relative; overflow: hidden; page-break-after: always; padding: 0 13mm; }
+.hd { height: 34mm; position: relative; border-bottom: 1.6mm solid #241b1b; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.hd .t1, .hd .t2 { font-family: "Chalkboard SE", "Comic Sans MS", sans-serif; font-weight: 700; font-size: 17pt; line-height: 1.15; }
+.hd .t3 { font-family: "Chalkboard SE", "Comic Sans MS", sans-serif; font-size: 12.5pt; margin-top: 2mm; }
+.hd .logo { position: absolute; right: 0; top: 7mm; width: 19mm; }
+.hd .tag { position: absolute; left: 0; top: 9mm; background: #f6d25a; border: 0.5mm solid #222; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; font-family: "Chalkboard SE", sans-serif; font-size: 9.5pt; font-weight: 700; padding: 2.2mm 4mm; transform: rotate(-3deg); }
+.ft { position: absolute; left: 13mm; right: 13mm; bottom: 0; height: 17mm; border-top: 1.6mm solid #241b1b; display: flex; align-items: center; justify-content: space-between; font-family: "Chalkboard SE", sans-serif; font-weight: 700; font-size: 13pt; }
+.ft .next::after { content: "  ➜"; color: #e9b52f; font-size: 16pt; }
+.body { padding-top: 5mm; }
+h2 { font-family: "Chalkboard SE", sans-serif; font-size: 13.5pt; margin: 4mm 0 1.5mm; display: flex; align-items: center; gap: 2.5mm; }
+h2::before { content: ""; width: 5mm; height: 5mm; border-radius: 50%; background: #f2c14e; border: 0.4mm solid #b88a14; flex: none; }
+p { margin: 1mm 0 2mm; }
+ul { margin: 1mm 0 2mm; padding-left: 6mm; } li { margin: 0.6mm 0; }
+.step { display: flex; gap: 3mm; align-items: flex-start; margin: 2.6mm 0; }
+.num { flex: none; width: 8mm; height: 8mm; border-radius: 50%; background: #f2c14e; border: 0.45mm solid #a87d10; font-family: "Chalkboard SE", sans-serif; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 11pt; }
+.step b { font-family: "Chalkboard SE", sans-serif; }
+code, .chip { font-family: Menlo, Consolas, monospace; font-size: 10.2pt; }
+.chip { display: inline-block; background: #111; color: #fff; border-radius: 2.5mm; padding: 1mm 3mm; margin: 0.6mm 0; }
+pre { background: #111; color: #f2f2f2; border-radius: 3mm; padding: 3.5mm 4.5mm; font-family: Menlo, Consolas, monospace; font-size: 10pt; line-height: 1.45; margin: 2mm 0; white-space: pre; }
+pre .c { color: #8a8a8a; } pre .k { color: #ff79c6; } pre .f { color: #66d9ef; } pre .n { color: #f1c75b; }
+.kv { display: grid; grid-template-columns: 62mm 1fr; gap: 2.2mm 4mm; align-items: center; margin: 2mm 0; }
+.note { border: 0.5mm solid #c9c9c9; border-radius: 3.5mm; padding: 3mm 4mm; background: #fafafa; }
+.warnbox { background: #f6d25a; border-radius: 3mm; padding: 2.5mm 4mm; font-weight: 600; }
+.shot { width: 100%; border-radius: 2.5mm; border: 0.4mm solid #333; display: block; }
+table { border-collapse: separate; border-spacing: 0 1.6mm; width: 100%; }
+th { background: #111; color: #fff; text-align: left; padding: 2mm 3mm; font-weight: 700; }
+th:first-child { border-radius: 2.5mm 0 0 2.5mm; } th:last-child { border-radius: 0 2.5mm 2.5mm 0; }
+td { border-top: 0.45mm solid #222; border-bottom: 0.45mm solid #222; padding: 2mm 3mm; }
+td:first-child { border-left: 0.45mm solid #222; border-radius: 2.5mm 0 0 2.5mm; font-weight: 600; }
+td:last-child { border-right: 0.45mm solid #222; border-radius: 0 2.5mm 2.5mm 0; }
+.fill { display: inline-block; min-width: 38mm; border-bottom: 0.4mm solid #333; height: 5mm; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+.toc { margin-top: 10mm; font-family: "Chalkboard SE", sans-serif; font-weight: 700; font-size: 13pt; }
+.toc div { display: flex; justify-content: space-between; margin: 7mm 2mm; }
+.cover .title { font-family: "Chalkboard SE", sans-serif; font-weight: 800; font-size: 25pt; line-height: 1.05; -webkit-text-stroke: 0.25mm #111; }
+.cover .prac { position: absolute; right: 13mm; top: 22mm; font-family: "Chalkboard SE", sans-serif; font-weight: 800; font-size: 25pt; -webkit-text-stroke: 0.25mm #111; }
+.cover .art { position: absolute; left: 6mm; right: 6mm; top: 36mm; bottom: 26mm; border: 0.7mm solid #222; background: url(img/cover_art.jpg) center/cover; }
+.cover .sub { position: absolute; left: 0; right: 0; bottom: 9mm; text-align: center; font-family: "Chalkboard SE", sans-serif; font-weight: 700; font-size: 15pt; }
+.back { background: #f29a2e; }
+.back img { position: absolute; right: 12mm; top: 10mm; width: 70mm; }
+.small { font-size: 10.5pt; color: #444; }
+.quiz li { margin: 3.2mm 0; font-weight: 600; }
+.ans { display: block; border-bottom: 0.35mm dotted #777; height: 6mm; }
+</style></head><body>
+
+<!-- 1 cover -->
+<div class="page cover">
+  <div class="title" style="position:absolute;left:8mm;top:8mm">Bumblebee drone<br>training</div>
+  <img src="img/logo_dark_t.png" style="position:absolute;right:16mm;top:5mm;width:19mm">
+  <div class="prac">Practice 4</div>
+  <div class="art"></div>
+  <div class="sub">Autonomous flight: programming missions in the Flight Studio</div>
+</div>
+
+<!-- 2 contents -->
+<div class="page">
+  <div class="hd"><div class="t1">Bumblebee Drone Training</div><div class="t2">Practice 4</div><div class="t3">Table of contents</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="toc">
+    <div><span>Introduction: how the drone flies by itself</span><span>1</span></div>
+    <div><span>Opening the Flight Studio</span><span>2</span></div>
+    <div><span>Your first flight program</span><span>3</span></div>
+    <div><span>Task 1 and Task 2</span><span>4</span></div>
+    <div><span>Task 3: the trap</span><span>5</span></div>
+    <div><span>The marker map and the heat map</span><span>6</span></div>
+    <div><span>Task 4: Courier challenge</span><span>7</span></div>
+    <div><span>Drone rules and ready scenarios</span><span>8</span></div>
+    <div><span>Expected result and self-check quiz</span><span>9</span></div>
+  </div>
+</div>
+
+<!-- 3 intro -->
+<div class="page">
+  <div class="hd"><div class="t1">Bumblebee Drone Training</div><div class="t2">Practice 4</div><div class="t3">Introduction</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <h2>Purpose of the Practical Session</h2>
+    <p>In this session you write Python programs that fly the Bumblebee <b>by itself</b>: take off, fly over markers on the floor, land. Every program first flies in the <b>Flight Studio</b> simulation, with the same limits as the real drone.</p>
+    <h2>Target Skills</h2>
+    <ul>
+      <li>Use the drone commands: <code>takeoff</code>, <code>fly_to_marker</code>, <code>hover</code>, <code>land_on_marker</code></li>
+      <li>Build a route with a list and a <code>for</code> loop</li>
+      <li>Read the pre-flight check and fix errors</li>
+      <li>Compare route algorithms: list order, nearest neighbour, brute force</li>
+    </ul>
+    <h2>How does the drone know where it is?</h2>
+    <p>Indoors there is no GPS. The Bumblebee has a <b>camera looking down</b>. On the floor lie <b>ArUco markers</b> — black-and-white squares, each with its own number. The drone knows where every marker lies (the <b>marker map</b>), so when the camera sees markers, the drone knows its position.</p>
+    <img class="shot" src="img/drone_3d.png" style="margin-top:3mm">
+    <p class="small">The Bumblebee in the Flight Studio: the blue frame on the floor is what the camera sees, the dashed circle is where it reads markers well. The white triangle on the lid points forward.</p>
+    <div class="warnbox">More markers in view = the drone is more sure where it is. Fewer than 2 = danger.</div>
+  </div>
+  <div class="ft"><span>1</span><span class="next">Next step</span></div>
+</div>
+
+<!-- 4 open studio -->
+<div class="page">
+  <div class="hd"><div class="t1">Bumblebee Drone Training</div><div class="t2">Practice 4</div><div class="t3">Opening the Flight Studio</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <div class="step"><div class="num">1</div><div>Open the folder <b>Shmel_stazhirovka</b> and double-click <code>flight.html</code>. It opens in Chrome (internet needed).</div></div>
+    <div class="step"><div class="num">2</div><div>Wait until the top right says <span class="chip">Python ready</span></div></div>
+    <div class="step"><div class="num">3</div><div>Open a task file from the <b>tasks</b> folder, copy all the text and paste it into the Program window. Then press <span class="chip">▶ Simulate</span> or <b>Ctrl+Enter</b>.</div></div>
+    <img class="shot" src="img/studio_overview.png" style="margin:3mm 0">
+    <div class="kv small" style="grid-template-columns: 8mm 1fr; gap:1.4mm 3mm">
+      <div class="num" style="width:6.5mm;height:6.5mm;font-size:9pt">1</div><div><b>Program</b> — write your Python code here. Type <code>drone.</code> to see the commands.</div>
+      <div class="num" style="width:6.5mm;height:6.5mm;font-size:9pt">2</div><div><b>Simulate</b> — checks the code and flies it in the simulation.</div>
+      <div class="num" style="width:6.5mm;height:6.5mm;font-size:9pt">3</div><div><b>example</b> — ready scenarios: square, snake, perimeter…</div>
+      <div class="num" style="width:6.5mm;height:6.5mm;font-size:9pt">4</div><div><b>Play</b> — watch the flight in real time (×1). The chart shows height and markers in view.</div>
+      <div class="num" style="width:6.5mm;height:6.5mm;font-size:9pt">5</div><div><b>Pre-flight check</b> — errors and warnings, each with the line number and how to fix it.</div>
+      <div class="num" style="width:6.5mm;height:6.5mm;font-size:9pt">6</div><div><b>3D / Top / Side / Follow</b> — how you look at the flight. Drag to turn, scroll to zoom.</div>
+      <div class="num" style="width:6.5mm;height:6.5mm;font-size:9pt">7</div><div><b>Flight preview</b> — the Bumblebee, the ArUco markers and the path coloured by markers in view.</div>
+    </div>
+  </div>
+  <div class="ft"><span>2</span><span class="next">Next step</span></div>
+</div>
+
+<!-- 5 first program -->
+<div class="page">
+  <div class="hd"><div class="t1">Bumblebee Drone Training</div><div class="t2">Practice 4</div><div class="t3">Your first flight program</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <h2>Program: tasks/1_first_flight.py</h2>
+<pre><span class="k">import</span> drone
+
+drone.<span class="f">require_map</span>(<span class="n">'field_real'</span>)          <span class="c"># the drone must have this map</span>
+<span class="k">if not</span> drone.<span class="f">check_aruco</span>(timeout=<span class="n">10</span>):    <span class="c"># sees marker 0 below?</span>
+    exit(<span class="n">1</span>)
+
+<span class="k">try</span>:
+    drone.<span class="f">takeoff</span>(height=<span class="n">0.9</span>)             <span class="c"># up to 0.9 m</span>
+    drone.<span class="f">hover</span>(<span class="n">1.0</span>)                      <span class="c"># wait 1 s</span>
+    <span class="k">if</span> drone.<span class="f">fly_to_marker</span>(<span class="n">2</span>, speed=<span class="n">0.10</span>):
+        drone.<span class="f">hover</span>(<span class="n">2.0</span>)
+        drone.<span class="f">fly_to_marker</span>(<span class="n">0</span>, speed=<span class="n">0.10</span>)
+<span class="k">finally</span>:
+    drone.<span class="f">land_on_marker</span>(<span class="n">0</span>)              <span class="c"># ALWAYS land</span></pre>
+    <h2>Key elements of the program</h2>
+    <div class="kv">
+      <span class="chip">check_aruco()</span><span>the drone stands on marker 0 and must see it before takeoff</span>
+      <span class="chip">takeoff(height)</span><span>take off; allowed 0.5–1.3 m</span>
+      <span class="chip">fly_to_marker(id, speed)</span><span>fly over a marker; returns <b>True</b> if it got there</span>
+      <span class="chip">hover(seconds)</span><span>stay in place</span>
+      <span class="chip">try: … finally:</span><span>the landing in <b>finally</b> runs even if something goes wrong</span>
+    </div>
+    <div class="note"><b>Speed:</b> the real drone flies slowly, <b>0.1 m/s</b> (10 cm per second). A 1 m leg takes about 15 s. In the studio the flight plays in real time — be patient!</div>
+  </div>
+  <div class="ft"><span>3</span><span class="next">Next step</span></div>
+</div>
+
+<!-- 6 tasks 1-2 -->
+<div class="page">
+  <div class="hd"><div class="t1">Bumblebee Drone Training</div><div class="t2">Practice 4</div><div class="t3">Task 1 and Task 2</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <h2>Task 1 — Change the route (7 min)</h2>
+    <div class="step"><div class="num">1</div><div>Paste <code>tasks/1_first_flight.py</code> and press <b>Simulate</b>. Watch the flight with ▶.</div></div>
+    <div class="step"><div class="num">2</div><div>Change <code>2</code> in <code>fly_to_marker(2, …)</code> to another marker, for example <code>5</code> or <code>10</code>.</div></div>
+    <div class="step"><div class="num">3</div><div>Simulate again. Write the flight time from the results: <span class="fill"></span> s</div></div>
+    <h2>Task 2 — A route from a list, and colours (8 min)</h2>
+<pre>ROUTE = [<span class="n">1</span>, <span class="n">5</span>, <span class="n">6</span>, <span class="n">2</span>, <span class="n">1</span>]
+<span class="k">for</span> m <span class="k">in</span> ROUTE:
+    <span class="k">if not</span> drone.<span class="f">fly_to_marker</span>(m, speed=<span class="n">0.10</span>):
+        <span class="k">break</span>
+    <span class="k">if</span> m % <span class="n">2</span> == <span class="n">0</span>:
+        drone.<span class="f">led_solid</span>(<span class="n">0</span>, <span class="n">255</span>, <span class="n">0</span>)     <span class="c"># even marker: green</span>
+    <span class="k">else</span>:
+        drone.<span class="f">led_solid</span>(<span class="n">0</span>, <span class="n">0</span>, <span class="n">255</span>)     <span class="c"># odd marker: blue</span></pre>
+    <div class="step"><div class="num">1</div><div>Paste <code>tasks/2_route_and_colour.py</code>, simulate it.</div></div>
+    <div class="step"><div class="num">2</div><div>Make your own route of 5 markers. Add red <code>(255, 0, 0)</code> for marker 0.</div></div>
+    <div class="step"><div class="num">3</div><div>Your route: <span class="fill" style="min-width:60mm"></span> &nbsp; time: <span class="fill" style="min-width:20mm"></span> s</div></div>
+    <p class="small">The light is not shown in the simulation — you will see it only on the real drone.</p>
+  </div>
+  <div class="ft"><span>4</span><span class="next">Next step</span></div>
+</div>
+
+<!-- 7 trap -->
+<div class="page">
+  <div class="hd"><div class="t1">Bumblebee Drone Training</div><div class="t2">Practice 4</div><div class="t3">Task 3: the trap</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <div class="two">
+      <div>
+        <h2>Task 3 — Find two mistakes (5 min)</h2>
+<pre style="font-size:9pt"><span class="k">import</span> drone
+
+drone.<span class="f">require_map</span>(<span class="n">'field_real'</span>)
+drone.<span class="f">takeoff</span>(height=<span class="n">0.9</span>)
+drone.<span class="f">fly_to_marker</span>(<span class="n">3</span>, speed=<span class="n">0.5</span>)
+drone.<span class="f">hover</span>(<span class="n">2.0</span>)</pre>
+        <div class="step"><div class="num">1</div><div>Paste <code>tasks/3_trap.py</code> and press <b>Simulate</b>.</div></div>
+        <div class="step"><div class="num">2</div><div>Open <b>Pre-flight check</b>. Read each red line: what is wrong and <b>How to fix</b>.</div></div>
+        <div class="step"><div class="num">3</div><div>Fix both mistakes until it says <b>Ready</b>.</div></div>
+        <p>Mistake 1: <span class="fill" style="min-width:50mm"></span></p>
+        <p>Mistake 2: <span class="fill" style="min-width:50mm"></span></p>
+        <h2>Why are there limits?</h2>
+        <p class="small">A real drone in a room is dangerous. The <b>guard</b> on the drone refuses a too-fast command and lands the drone if the program ends in the air. The studio shows the same thing before a real flight.</p>
+      </div>
+      <img class="shot" src="img/trap_errors.png">
+    </div>
+  </div>
+  <div class="ft"><span>5</span><span class="next">Next step</span></div>
+</div>
+
+<!-- 8 map heat -->
+<div class="page">
+  <div class="hd"><div class="t1">Bumblebee Drone Training</div><div class="t2">Practice 4</div><div class="t3">The marker map and the heat map</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <div class="two">
+      <div>
+        <h2>The Map tab</h2>
+        <p>Here you see all ArUco markers of the field from above, with their numbers. You can move a marker, add one or measure a distance (click one marker, then Shift+click another).</p>
+        <h2>The heat map</h2>
+        <p>The colours show how many markers the camera sees at each point of the field, at your takeoff height:</p>
+        <table>
+          <tr><th>Colour</th><th>Markers in view</th></tr>
+          <tr><td>grey</td><td>below 0.5 — blind</td></tr>
+          <tr><td>red</td><td>0.5–1.5 — unreliable</td></tr>
+          <tr><td>orange</td><td>about 1.5–2.5</td></tr>
+          <tr><td>green</td><td>2.5 and more — reliable</td></tr>
+        </table>
+        <div class="step"><div class="num">?</div><div>Move the <b>takeoff height</b> slider from 0.6 to 1.2 m. What happens to the green area? <span class="fill" style="min-width:45mm"></span></div></div>
+      </div>
+      <img class="shot" src="img/map_heat.png">
+    </div>
+  </div>
+  <div class="ft"><span>6</span><span class="next">Next step</span></div>
+</div>
+
+<!-- 9 courier -->
+<div class="page">
+  <div class="hd"><div class="t1">Bumblebee Drone Training</div><div class="t2">Practice 4</div><div class="t3">Task 4: Courier challenge</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <h2>The challenge (10 min)</h2>
+    <p>The drone is a courier. It must visit the marker <b>orders</b> <code>[7, 10, 5, 8, 2, 9]</code> and come back to marker 0. <b>The winner is the fastest flight without errors.</b></p>
+    <ul><li>speed at most <b>0.1 m/s</b>, whole program at most <b>300 s</b></li><li>you choose the <b>order</b> of the orders — that is the whole trick</li></ul>
+    <div class="step"><div class="num">1</div><div>Paste <code>tasks/4_courier_starter.py</code>. It flies in the list order. Simulate and write its time: <span class="fill" style="min-width:20mm"></span> s</div></div>
+    <div class="step"><div class="num">2</div><div>Change the order by hand. Look at the Map tab: which markers are close to each other?</div></div>
+    <div class="step"><div class="num">3</div><div><b>Programmers' way:</b> let the program choose. Hint:</div></div>
+<pre>x, y = drone.<span class="f">marker_xy</span>(<span class="n">7</span>)               <span class="c"># where marker 7 lies</span>
+d = math.<span class="f">hypot</span>(x1 - x2, y1 - y2)          <span class="c"># distance between two points</span></pre>
+    <p>Idea 1: from where you are, always fly to the <b>nearest</b> order left. Idea 2: try <b>all</b> orders (6! = 720) and take the shortest.</p>
+    <table>
+      <tr><th>Try</th><th>Order of markers</th><th>Time, s</th></tr>
+      <tr><td>1</td><td></td><td></td></tr>
+      <tr><td>2</td><td></td><td></td></tr>
+      <tr><td>3</td><td></td><td></td></tr>
+    </table>
+    <div class="note small"><b>Riddle:</b> set the takeoff height to 0.9 m instead of 1.1 m. Why does the courier get stuck? (Look at the heat map.)</div>
+  </div>
+  <div class="ft"><span>7</span><span class="next">Next step</span></div>
+</div>
+
+<!-- 10 rules + scenarios -->
+<div class="page">
+  <div class="hd"><div class="t1">Bumblebee Drone Training</div><div class="t2">Practice 4</div><div class="t3">Drone rules and ready scenarios</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <h2>Drone rules (the studio checks them)</h2>
+    <table>
+      <tr><th>Rule</th><th>Why</th></tr>
+      <tr><td>speed ≤ 0.1 m/s</td><td>only this speed is tested on the real drone</td></tr>
+      <tr><td>height 0.3–1.2 m</td><td>only this range is tested on the real drone</td></tr>
+      <tr><td>program ≤ 300 s</td><td>the time guard on the drone lands it 300 s after takeoff</td></tr>
+      <tr><td>land in finally</td><td>the drone must never stay in the air after the program</td></tr>
+      <tr><td>imports: drone, time, math, random</td><td>only these modules are allowed in a flight program</td></tr>
+    </table>
+    <div class="two" style="margin-top:2mm">
+      <div>
+        <h2>Ready scenarios</h2>
+        <p class="small">Choose them in the <b>example</b> list or open the <b>examples</b> folder.</p>
+        <ul class="small">
+          <li><b>square</b> — 4 markers around</li>
+          <li><b>snake</b> — rows back and forth</li>
+          <li><b>perimeter</b> — along the edge</li>
+          <li><b>height steps</b> — markers in view at 0.6 / 0.9 / 1.2 m</li>
+          <li><b>careful</b> — land if fewer than 2 markers</li>
+          <li><b>lights and sound</b> — colours and beeps</li>
+          <li><b>time limit</b> — go home after 150 s</li>
+        </ul>
+      </div>
+      <div><img class="shot" src="img/snake_top.png" style="margin-top:6mm"><p class="small">"snake" seen from the Top view: the path is coloured by markers in view.</p></div>
+    </div>
+  </div>
+  <div class="ft"><span>8</span><span class="next">Next step</span></div>
+</div>
+
+<!-- 11 result + quiz -->
+<div class="page">
+  <div class="hd"><div class="t1">Bumblebee Drone Training</div><div class="t2">Practice 4</div><div class="t3">Expected result and self-check quiz</div><img class="logo" src="img/logo_dark_t.png"></div>
+  <div class="body">
+    <h2>Expected Result</h2>
+    <ul>
+      <li>Task 1 and Task 2 fly in the simulation with <b>0 errors</b></li>
+      <li>in Task 3 you found and fixed both mistakes</li>
+      <li>your Courier flies all 6 orders and comes back — faster than the starter</li>
+    </ul>
+    <h2>Self-Check Quiz</h2>
+    <ol class="quiz">
+      <li>How does the Bumblebee know where it is in a room without GPS?<span class="ans"></span></li>
+      <li>What does <code>drone.fly_to_marker(5, speed=0.10)</code> return, and when?<span class="ans"></span></li>
+      <li>Why do we write the landing in <code>finally</code>?<span class="ans"></span></li>
+      <li>What does a red part of the path mean?<span class="ans"></span></li>
+      <li>Why did the courier get stuck at 0.9 m but not at 1.1 m?<span class="ans"></span></li>
+      <li>Why does "always the nearest marker" not always give the shortest route?<span class="ans"></span></li>
+    </ol>
+    <h2>Self-Assessment</h2>
+    <p class="small">5–6 correct: you are ready to fly programs on the real drone with the instructor. 3–4: read pages 3–6 again. Fewer than 3: repeat the practice step by step.</p>
+  </div>
+  <div class="ft"><span>9</span><span>The end of the practice 4</span></div>
+</div>
+
+<!-- 12 back -->
+<div class="page back"><img src="img/logo_white_t.png"></div>
+</body></html>
