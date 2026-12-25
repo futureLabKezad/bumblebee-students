@@ -19,7 +19,7 @@ else
     HN=$(hostname)
     MC=$(cat /sys/class/net/wlan0/address 2>/dev/null)
 fi
-[ "$HN" = bumblebee-e6b1 ] && [ "$MC" = 2c:cf:67:d7:e6:b1 ] || { echo "BBM_STOP wrong_host name=$HN"; exit 4; }
+[ "$HN" = bumblebee-e6b1 ] && [ "$MC" = 02:00:00:00:e6:b1 ] || { echo "BBM_STOP wrong_host name=$HN"; exit 4; }
 echo "BBM_HOST $HN $MC $(date '+%F %T')"
 echo "BBM_SYS os=$(. /etc/os-release 2> /dev/null; echo "${VERSION_ID:-?}") kernel=$(uname -r) arch=$(uname -m) systemd=$(systemctl --version 2> /dev/null | head -1 | cut -d' ' -f2) $(python3 -V 2>&1)"
 echo "BBM_DISK $(df -h / 2> /dev/null | tail -1 | tr -s ' ')"

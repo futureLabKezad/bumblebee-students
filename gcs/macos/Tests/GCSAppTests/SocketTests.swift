@@ -107,6 +107,69 @@ final class SocketTests: XCTestCase {
                       "refused connection says why: \(text)")
     }
 
+    // MARK: - rosbridge: one connection, a new one only after a drop
+
+    /// 04.12 the drone's rosbridge log showed a client every 10.1 s, each living
+    /// ~60 ms (the drone's own ros_watchdog.py, see gcs_mac_rosbridge_20261205).
+    /// The app must hold ONE socket for as long as the drone answers: over a
+    /// span longer than that cycle, one connection, each topic subscribed once.
+    func testRosbridgeKeepsOneConnectionWhileTheDroneAnswers() throws {
+        let server = try FakeRosbridge()
+        let store = TelemetryStore()
+        store.playAlert = {}
+        let client = RosbridgeClient(store: store, port: Int(server.port))
+        store.startClock()
+        defer { client.disconnect(); store.stopClock(); server.stop() }
+
+        client.connect(host: "127.0.0.1")
+        XCTAssertTrue(spin(until: 3) { store.link == .ok })
+        var leftOK = false
+        spin(until: 12) {
+            if store.link != .ok || !store.rosConnected { leftOK = true }
+            return false
+        }
+        XCTAssertFalse(leftOK, "link stayed OK the whole time")
+        XCTAssertEqual(server.accepted, 1, "one connection, never reopened")
+        XCTAssertEqual(server.openConnections, 1)
+        XCTAssertEqual(server.subscribeMessages, 6, "each of the 6 topics subscribed once")
+        XCTAssertEqual(server.subscribedTopics.count, 6)
+        XCTAssertGreaterThanOrEqual(server.pings, 5, "the keep-alive pings go over the same socket")
+        XCTAssertFalse(store.logs.contains { $0.key == "rosbridge-down" }, "\(store.logs.map(\.text))")
+    }
+
+    /// The drone closes the socket (rosbridge restarted): "No drone" at once,
+    /// then exactly one new connection, and only after the pause.
+    func testRosbridgeDropShowsNoDroneThenOneReconnectAfterThePause() throws {
+        let server = try FakeRosbridge()
+        let store = TelemetryStore()
+        store.playAlert = {}
+        let client = RosbridgeClient(store: store, port: Int(server.port))
+        store.startClock()
+        defer { client.disconnect(); store.stopClock(); server.stop() }
+
+        client.connect(host: "127.0.0.1")
+        XCTAssertTrue(spin(until: 3) { store.link == .ok })
+        XCTAssertEqual(server.accepted, 1)
+
+        let droppedAt = Date()
+        server.dropAll()
+        XCTAssertTrue(spin(until: 1.5) { store.link == .noDrone && !store.rosConnected },
+                      "the drop shows at once: \(store.link)")
+        XCTAssertTrue(store.logs.contains { $0.key == "rosbridge-down" && $0.text.hasPrefix("rosbridge lost") },
+                      "\(store.logs.map(\.text))")
+        XCTAssertEqual(server.accepted, 1, "no new connection right after the drop")
+
+        XCTAssertTrue(spin(until: 10) { server.accepted == 2 }, "reconnects by itself")
+        let gap = Date().timeIntervalSince(droppedAt)
+        XCTAssertGreaterThanOrEqual(gap, 2.9, "a pause before the new connection")
+        XCTAssertTrue(spin(until: 3) { store.link == .ok }, "telemetry back")
+
+        spin(until: 4) { false }      // longer than the pause: nothing more
+        XCTAssertEqual(server.accepted, 2, "exactly one new connection")
+        XCTAssertEqual(server.openConnections, 1)
+        XCTAssertEqual(server.subscribeMessages, 12, "6 + 6: the new socket subscribes once")
+    }
+
     // MARK: - MJPEG: one connection, no stale frame, reconnect
 
     func testSwitchingTopicsKeepsExactlyOneConnection() throws {
@@ -175,6 +238,7 @@ private final class FakeRosbridge {
     private var timer: DispatchSourceTimer?
     private var _publishing = true, _answer = true, _fc = true
     private var _topics = Set<String>(), _ops = Set<String>(), _accepted = 0
+    private var _subscribes = 0, _pings = 0
 
     var publishing: Bool { get { queue.sync { _publishing } } set { queue.sync { _publishing = newValue } } }
     var answerPings: Bool { get { queue.sync { _answer } } set { queue.sync { _answer = newValue } } }
@@ -182,6 +246,10 @@ private final class FakeRosbridge {
     var subscribedTopics: Set<String> { queue.sync { _topics } }
     var ops: [String] { queue.sync { _ops.sorted() } }
     var accepted: Int { queue.sync { _accepted } }
+    /// Subscribe messages received, over all connections.
+    var subscribeMessages: Int { queue.sync { _subscribes } }
+    var pings: Int { queue.sync { _pings } }
+    var openConnections: Int { queue.sync { conns.count } }
     private(set) var port: UInt16 = 0
 
     init() throws {
@@ -212,6 +280,11 @@ private final class FakeRosbridge {
         queue.sync { conns.forEach { $0.cancel() }; conns.removeAll() }
     }
 
+    /// The drone side closes every socket (rosbridge restarted); keeps listening.
+    func dropAll() {
+        queue.sync { conns.forEach { $0.cancel() }; conns.removeAll() }
+    }
+
     private func accept(_ c: NWConnection) {
         _accepted += 1
         conns.append(c)
@@ -226,6 +299,7 @@ private final class FakeRosbridge {
             let meta = ctx?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
             switch meta?.opcode {
             case .ping?:
+                self._pings += 1
                 if self._answer {
                     let pong = NWProtocolWebSocket.Metadata(opcode: .pong)
                     let out = NWConnection.ContentContext(identifier: "pong", metadata: [pong])
@@ -234,6 +308,7 @@ private final class FakeRosbridge {
             case .text?:
                 if let d = data, let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
                     if let op = obj["op"] as? String { self._ops.insert(op) }
+                    if (obj["op"] as? String) == "subscribe" { self._subscribes += 1 }
                     if let topic = obj["topic"] as? String { self._topics.insert(topic) }
                 }
             case .close?:

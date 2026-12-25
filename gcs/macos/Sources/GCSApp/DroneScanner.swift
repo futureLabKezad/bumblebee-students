@@ -28,7 +28,8 @@ import Network
 /// with 9090 open counts as a drone only if the drone's REST API or metrics
 /// answer like one (DeviceKind); anything else is listed apart as an unknown
 /// device. Every row is re-probed every 10 s: a drone switched off greys out,
-/// then leaves the list (Liveness).
+/// then leaves the list (Liveness). The drone the app is connected to is not
+/// probed while its rosbridge socket answers: that socket already shows it.
 @MainActor
 final class DroneScanner: ObservableObject {
     struct Drone: Identifiable, Equatable {
@@ -68,6 +69,10 @@ final class DroneScanner: ObservableObject {
     private var bonjour: BonjourDroneBrowser?
     private var livenessTimer: Timer?
     private var lostAt: [String: Date] = [:]   // ip -> Bonjour said removed
+    /// The address the app is connected to and whether its rosbridge socket
+    /// answers now; nil when not connected (AppState sets it). That row is not
+    /// re-probed while the socket answers (Liveness.needsProbe).
+    var connectedLink: (@MainActor () -> (host: String, up: Bool)?)?
 
     /// Starts continuous Bonjour discovery and the liveness re-probe. Safe to
     /// call more than once.
@@ -90,8 +95,8 @@ final class DroneScanner: ObservableObject {
 
     /// Merge a Bonjour-discovered drone into `found`, keyed by IP. A Bonjour
     /// name always wins over a subnet-scan placeholder. A drone that moved to
-    /// a new address loses its old row.
-    private func upsertBonjour(ip: String, name: String, droneID: String?) {
+    /// a new address loses its old row. Internal (not private) for the tests.
+    func upsertBonjour(ip: String, name: String, droneID: String?) {
         let display = name.isEmpty ? ip : name
         lostAt[ip] = nil
         if let id = droneID?.uppercased() {
@@ -217,10 +222,21 @@ final class DroneScanner: ObservableObject {
     }
 
     /// Probe every row once; rows found only by the subnet scan go after
-    /// Liveness.goneAfter misses (Bonjour rows go when Bonjour says so).
-    private func recheck() async {
+    /// Liveness.goneAfter misses (Bonjour rows go when Bonjour says so). The
+    /// drone the app is connected to counts as answered while its rosbridge
+    /// socket answers, without a probe (Liveness.needsProbe). `probe` stands in
+    /// for the TCP probe in tests.
+    func recheck(probe: ((String) async -> Bool)? = nil) async {
         for row in found {
-            let open = await isReachable(row.ip, timeout: 1.5)
+            let link = connectedLink?()
+            let open: Bool
+            if !Liveness.needsProbe(rowIP: row.ip, connectedHost: link?.host, linkUp: link?.up ?? false) {
+                open = true
+            } else if let probe {
+                open = await probe(row.ip)
+            } else {
+                open = await isReachable(row.ip, timeout: 1.5)
+            }
             guard let idx = found.firstIndex(where: { $0.id == row.id }) else { continue }
             found[idx].misses = open ? 0 : found[idx].misses + 1
             if found[idx].liveness == .gone, !found[idx].bonjour { found.remove(at: idx) }

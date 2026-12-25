@@ -104,10 +104,13 @@ struct StatTile: View {
 // MARK: - Alarm banner
 
 /// Persistent red strip for a safety alarm (FC link lost, low battery). Stays
-/// until the condition clears; not dismissable.
+/// until the condition clears; not dismissable. The "RC controller is operating"
+/// banner (not an alarm, a state everybody must see) has its own colours.
 struct AlarmBanner: View {
     let text: String
     var icon = "exclamationmark.triangle.fill"
+    var background = Theme.danger
+    var foreground = Color.white
 
     var body: some View {
         HStack(spacing: Theme.s2) {
@@ -115,10 +118,10 @@ struct AlarmBanner: View {
             Text(text).font(Theme.bodyStrong)
             Spacer(minLength: 0)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(foreground)
         .padding(.horizontal, Theme.s4).padding(.vertical, Theme.s2 + 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.danger)
+        .background(background)
         .accessibilityElement(children: .combine)
     }
 }

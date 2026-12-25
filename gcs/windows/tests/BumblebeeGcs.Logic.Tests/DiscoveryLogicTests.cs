@@ -110,6 +110,65 @@ public class DiscoveryLogicTests
         Assert.True(LivenessRule.PeriodSeconds * LivenessRule.GoneAfter <= 30);
     }
 
+    // The connected drone gets no extra TCP probe while its rosbridge socket answers (as on the Mac).
+
+    [Fact]
+    public void TheConnectedDroneIsNotProbedWhileItsSocketAnswers()
+    {
+        Assert.False(LivenessRule.NeedsProbe("10.0.0.21", "10.0.0.21", linkUp: true));
+        // Every other row is probed as before.
+        Assert.True(LivenessRule.NeedsProbe("10.0.0.72", "10.0.0.21", linkUp: true));
+    }
+
+    [Fact]
+    public void TheConnectedDroneIsProbedAgainWhenItsSocketIsDown()
+    {
+        Assert.True(LivenessRule.NeedsProbe("10.0.0.21", "10.0.0.21", linkUp: false));
+    }
+
+    [Fact]
+    public void EveryRowIsProbedWhenTheAppIsNotConnected()
+    {
+        Assert.True(LivenessRule.NeedsProbe("10.0.0.21", null, linkUp: false));
+        Assert.True(LivenessRule.NeedsProbe("10.0.0.21", "", linkUp: false));
+        // A socket flag left over without an address never hides a row from the probe.
+        Assert.True(LivenessRule.NeedsProbe("10.0.0.21", null, linkUp: true));
+        Assert.True(LivenessRule.NeedsProbe("10.0.0.21", "", linkUp: true));
+    }
+
+    [Fact]
+    public void ADroneConnectedByNameIsStillProbedByAddress()
+    {
+        // The row is listed by address; a host name is not the same string, so the probe stays.
+        Assert.True(LivenessRule.NeedsProbe("10.0.0.21", "bumblebee-e6b1.local", linkUp: true));
+    }
+
+    [Fact]
+    public void TheScannerIsToldTheAppsConnectionOnlyWhileConnected()
+    {
+        Assert.Null(LivenessRule.LinkOf(connected: false, droneHost: "10.0.0.21", rosConnected: true));
+        Assert.Null(LivenessRule.LinkOf(connected: false, droneHost: "", rosConnected: false));
+        Assert.Equal(("10.0.0.21", true), LivenessRule.LinkOf(connected: true, droneHost: "10.0.0.21", rosConnected: true));
+        Assert.Equal(("10.0.0.21", false), LivenessRule.LinkOf(connected: true, droneHost: "10.0.0.21", rosConnected: false));
+    }
+
+    [Fact]
+    public void TheAppsConnectionDecidesWhichRowsOfARecheckAreProbed()
+    {
+        var rows = new[] { "10.0.0.21", "10.0.0.72" };
+        string[] Probed(bool connected, bool rosConnected) => rows
+            .Where(ip => LivenessRule.NeedsProbe(ip, LivenessRule.LinkOf(connected, "10.0.0.21", rosConnected)))
+            .ToArray();
+
+        // Connected and the socket answers: only the other drone is probed.
+        Assert.Equal(new[] { "10.0.0.72" }, Probed(connected: true, rosConnected: true));
+        // The socket dropped (drone switched off, out of Wi-Fi): the connected drone is probed again.
+        Assert.Equal(rows, Probed(connected: true, rosConnected: false));
+        // After Disconnect every row is probed, whatever the last socket state was.
+        Assert.Equal(rows, Probed(connected: false, rosConnected: true));
+        Assert.Equal(rows, Probed(connected: false, rosConnected: false));
+    }
+
     [Fact]
     public void ADroneAnswersLikeADrone()
     {
@@ -153,10 +212,10 @@ public class DiscoveryLogicTests
     {
         var wsl = new ScanAdapter.Candidate("vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter", false, false, "172.27.16.1");
         var lan = new ScanAdapter.Candidate("Ethernet", "Realtek PCIe GbE", false, true, "192.168.1.20");
-        var wifi = new ScanAdapter.Candidate("Wi-Fi", "Intel Wi-Fi 6E", true, true, "10.255.254.40");
+        var wifi = new ScanAdapter.Candidate("Wi-Fi", "Intel Wi-Fi 6E", true, true, "192.0.2.40");
         var linkLocal = new ScanAdapter.Candidate("Ethernet 2", "USB LAN", false, false, "169.254.3.4");
         Assert.Equal("192.168.1.", ScanAdapter.Prefix(new[] { wsl, lan }));
-        Assert.Equal("10.255.254.", ScanAdapter.Prefix(new[] { wsl, lan, wifi }));
+        Assert.Equal("192.0.2.", ScanAdapter.Prefix(new[] { wsl, lan, wifi }));
         Assert.Null(ScanAdapter.Prefix(new[] { wsl, linkLocal }));
         Assert.True(ScanAdapter.IsVirtual(new ScanAdapter.Candidate("Ethernet 3", "VirtualBox Host-Only Ethernet Adapter", false, false, "192.168.56.1")));
     }

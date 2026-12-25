@@ -29,6 +29,8 @@ namespace BumblebeeGcs.Services;
 /// считается дроном, только если REST или метрики дрона отвечают как у дрона
 /// (DeviceKind); иначе он показан отдельно как неизвестное устройство. Каждая строка
 /// перепроверяется раз в 10 с: выключенный дрон сереет и уходит из списка (Liveness).
+/// Дрон, к которому приложение подключено, отдельной пробой не проверяется, пока его сокет
+/// rosbridge отвечает (LivenessRule.NeedsProbe).
 /// Все мутации `Found` — на UI-потоке.
 /// </summary>
 public sealed class DroneScanner
@@ -60,6 +62,10 @@ public sealed class DroneScanner
     public IEnumerable<(string Ip, string? DroneId)> FoundIds => Found.Select(d => (d.Ip, d.DroneId));
 
     public event Action? Changed;
+
+    /// <summary>The app's own connection (AppState sets it): null when not connected, else the
+    /// drone's address and whether its rosbridge socket answers now. See LivenessRule.NeedsProbe.</summary>
+    public Func<(string Host, bool Up)?>? ConnectedLink;
 
     /// <summary>Мимо системного прокси: дрон в локальной сети, школьный прокси до него не дотянется.</summary>
     private static readonly HttpClient Http = new(new SocketsHttpHandler { UseProxy = false })
@@ -242,11 +248,14 @@ public sealed class DroneScanner
     }
 
     /// <summary>Пробуем каждую строку; строки только субнет-скана уходят после GoneAfter промахов
-    /// (DNS-SD-строки уходят, когда так скажет DNS-SD).</summary>
+    /// (DNS-SD-строки уходят, когда так скажет DNS-SD). Подключённый дрон считается ответившим
+    /// без пробы, пока его сокет rosbridge отвечает (LivenessRule.NeedsProbe).</summary>
     private async Task RecheckAsync()
     {
         var rows = Found.Select(d => d.Ip).ToList();
-        var results = await Task.WhenAll(rows.Select(ip => IsReachableAsync(ip, 1.5)));
+        var link = ConnectedLink?.Invoke();
+        var results = await Task.WhenAll(rows.Select(ip =>
+            LivenessRule.NeedsProbe(ip, link) ? IsReachableAsync(ip, 1.5) : Task.FromResult(true)));
         var changed = false;
         for (var i = 0; i < rows.Count; i++)
         {

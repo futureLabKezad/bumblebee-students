@@ -83,6 +83,8 @@ final class FlightModel: NSObject, ObservableObject {
     private(set) var webView: WKWebView?
     /// The section is on screen now (set by FlightView): no «Взлёт?» from a hidden page.
     var shown = false
+    /// 1.5.0: the RC controller is operating (MainShell knows: telemetry and the mission server's word).
+    var rcNow: () -> RcOperating? = { nil }
 
     private weak var app: AppState?
     private var bridge: FlightBridge?
@@ -167,22 +169,19 @@ final class FlightModel: NSObject, ObservableObject {
         stopNote = "sending STOP…"
         let reply = await api.stop(host: app.droneHost)
         let time = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
-        stopNote = reply.code == 200 ? "STOP sent " + time : "STOP did not reach the drone: use the RC (CH8)"
+        // 1.5.0: with the RC in control the drone's Stop only ends the program -- its reply says so
+        stopNote = RcControl.stopResult(code: reply.code, json: reply.json, time: time)
     }
 
     /// Why «Взлёт?» cannot be asked now (the page gets these words), or nil.
     private func whyNotAsk(_ r: TakeoffRequest) -> String? {
-        guard let app = app, !closed, app.connected, app.droneHost == r.host else {
-            return "the app is no longer connected to this drone: no takeoff"
-        }
-        if !shown || webView?.window == nil {
-            return "the Flight section is not shown now: open it and check the program again"
-        }
-        if app.identityMismatch != nil {
-            return "the app is asking whether this is the right drone: answer in its window and check the program again"
-        }
-        if alert != nil { return "the “Take off?” window is already open" }
-        return nil
+        var connectedToThisDrone = false
+        if let app = app, !closed, app.connected, app.droneHost == r.host { connectedToThisDrone = true }
+        return TakeoffGate.whyNot(connectedToThisDrone: connectedToThisDrone,
+                                  sectionShown: shown && webView?.window != nil,
+                                  identityQuestionOpen: app?.identityMismatch != nil,
+                                  takeoffWindowOpen: alert != nil,
+                                  rc: rcNow())
     }
 
     /// The explicit human «yes» for a takeoff. Return presses «Отмена»; «Взлететь» wakes up after

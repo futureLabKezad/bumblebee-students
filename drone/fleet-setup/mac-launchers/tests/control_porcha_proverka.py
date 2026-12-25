@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""control_porcha_proverka.py (Claude, 04.12.2026): контроль «на порчу» тестов шага proverka (tests/test_proverka.py).
+"""control_porcha_proverka.py (Claude, 04.12.2026; 15.12 - порчи pg1h и bb_mission 0.3.1): контроль «на порчу» тестов шага proverka (tests/test_proverka.py).
 Каждая порча - одна правка в КОПИИ папки пускачей; после неё запускается ОДИН названный тест, и он должен упасть (именно он, FAIL, а не
 ошибка запуска). В конце - все тесты на копии без порчи: они должны пройти.
 Запуск:  /usr/bin/python3 -I -B tests/control_porcha_proverka.py      Итог: «ПОРЧИ ПОЙМАНЫ n из m».
@@ -32,7 +32,7 @@ SPOILS = [
     # --- 91f: оценка сторожа ---
     (RP, "        return ('norm' if ok else 'bad'), ('в норме' if ok else 'НЕ ТАК') + ' (' + name + ')', ['НЕ ТАК: ' + w for w in why], guard\n",
      "        return 'norm', 'в норме (' + name + ')', [], guard\n", '91f: код 0 снова значит «в норме»', 'B_Guard.test_foreign_drone_py'),
-    (RP, "        if got is not None and got != want:\n", "        if False:\n", '91f: 7 мест не сверяются', 'B_Guard.test_each_of_7_places_is_checked'),
+    (RP, "        if got is not None and got != want and not ok_alt:\n", "        if False:\n", '91f: 7 мест не сверяются', 'B_Guard.test_each_of_7_places_is_checked'),
     (RP, "    if len(pp) != 1 or pp[0].strip() != t['prefix']:\n", "    if False:\n", '91f: оверлей r2j не сверяется', 'B_Guard.test_prefix_service_and_done_line'),
     (RP, "    if len(sv) != 1 or sv[0].strip() != 'active':\n", "    if False:\n", '91f: служба bumblebee не сверяется', 'B_Guard.test_prefix_service_and_done_line'),
     (RP, "    if not re.search(r'(?m)^BB_PG1_CHECK_DONE\\s*$', text):\n", "    if False:\n", '91f: недочитанная сверка годится',
@@ -48,13 +48,15 @@ SPOILS = [
     # --- Б-С2: выбор окна узла ---
     (RP, "                num, rel = node[guard]\n", "                num, rel = node['pg1e']\n", 'Б-С2: узел всегда проверяется окном 94 (pg1e)',
      'C_Node.test_pg1e_runs_94_and_pg1f_runs_94f'),
-    (RP, "        guard = 'pg1e' if dr == t['pg1e'] else 'pg1f' if dr == t['pg1f'] else 'pg1g' if dr == t['pg1g'] else None\n", "        guard = 'pg1f' if dr == t['pg1f'] else 'pg1e'\n",
+    (RP, "        guard = 'pg1e' if dr == t['pg1e'] else 'pg1f' if dr == t['pg1f'] else 'pg1g' if dr == t['pg1g'] else 'pg1h' if dr == t['pg1h'] else 'pg1i' if dr == t['pg1i'] else None\n", "        guard = 'pg1f' if dr == t['pg1f'] else 'pg1e'\n",
      'Б-С2: чужой drone.py считается сторожем pg1e, окно узла запускается', 'C_Node.test_unknown_guard_runs_no_node_window'),
     (RP, "NODE = {'pg1e': ('94', 'pg1_drone/94_sostoyanie_uzla_pg1_e6b1.command'),\n        'pg1f': ('94f', 'pg1f_drone/94f_sostoyanie_uzla_pg1f_e6b1.command'),",
      "NODE = {'pg1f': ('94', 'pg1_drone/94_sostoyanie_uzla_pg1_e6b1.command'),\n        'pg1e': ('94f', 'pg1f_drone/94f_sostoyanie_uzla_pg1f_e6b1.command'),",
      'Б-С2: окна узла перепутаны', 'C_Node.test_real_plan'),
-    (RP, " else 'pg1g' if dr == t['pg1g'] else None\n", " else None\n", '05.12: сторож pg1g не опознан - окно 94g не запускается', 'C_Node.test_pg1e_runs_94_and_pg1f_runs_94f'),
+    (RP, " else 'pg1g' if dr == t['pg1g'] else 'pg1h' if", " else 'pg1h' if", '05.12: сторож pg1g не опознан - окно 94g не запускается', 'C_Node.test_pg1e_runs_94_and_pg1f_runs_94f'),
     (RP, "and t['pg1g_old'] == t['pg1f']\n", "\n", '05.12: не проверено, что pg1g ставится поверх pg1f', 'B_Guard.test_broken_table_is_refused'),
+    (RP, "        ok_alt = (key == 'nm' and rel == pled.ROWS[0][1] and got == pled.SHA['nm_new'] and want == pled.SHA['nm_old'])      # 05.12: led_idle\n",
+     "        ok_alt = (got == pled.SHA['nm_new'])\n", '05.12: led_idle годится на любом месте', 'B_Guard.test_led_idle_notify_manager_is_accepted'),
     # --- 60 ---
     (RP, "    if ar is not None and ar != 'false':\n", "    if False:\n", '60: «взведён» не сверяется', 'D_Bbm.test_each_condition'),
     (RP, "    if un is not None and un != BBM_GOOD_UNITS:\n", "    if False:\n", '60: службы не сверяются', 'D_Bbm.test_each_condition'),
@@ -100,8 +102,37 @@ SPOILS = [
     # --- main и окно ---
     (RP, "    log.add('# VERDICT ' + ('ALL_OK' if code == 0 else", "    log.add('# VERDICT ' + ('ALL_OK' if True else", 'в журнале ALL_OK при плохом итоге',
      'H_MainAndWindow.test_main_on_a_fake_kit'),
-    (W99, '83, 91f, 94, 94f или 94g (по тому, какой сторож стоит: pg1e, pg1f или pg1g), 90, 95, 60', '83, 91, 94, 90, 95, 60', 'окно 99 называет старые шаги 91 и 94',
+    (W99, '83, 91f, 94, 94f, 94g, 94h или 94i (по тому, какой сторож стоит: pg1e, pg1f, pg1g, pg1h или pg1i), 90, 95, 60', '83, 91, 94, 90, 95, 60', 'окно 99 называет старые шаги 91 и 94',
      'H_MainAndWindow.test_window_99'),
+    # --- 15.12: pg1h и bb_mission 0.3.1 ---
+    (RP, " else 'pg1h' if dr == t['pg1h'] else 'pg1i' if", " else 'pg1i' if", '15.12: сторож pg1h не опознан - ложное «не так» после 92h', 'C_Node.test_pg1e_runs_94_and_pg1f_runs_94f'),
+    (RP, " and t['pg1h_old'] == t['pg1g']\n", "\n", '15.12: не проверено, что pg1h ставится поверх pg1g', 'B_Guard.test_broken_table_is_refused'),
+    (RP, "        'pg1h': ('94h', 'pg1h_drone/94h_sostoyanie_uzla_pg1h_e6b1.command'),", "        'pg1h': ('94h', 'pg1g_drone/94g_sostoyanie_uzla_pg1g_e6b1.command'),",
+     '15.12: для pg1h запускается окно узла pg1g', 'C_Node.test_real_plan'),
+    (RP, "    ('60', 'сервер заданий bb_mission', '', 'bbm'),", "    ('60', 'сервер заданий bb_mission', 'bb_mission/60_sverka_bb_mission_e6b1.command', 'bbm'),",
+     '15.12: шаг 60 снова знает только пакет 0.3.0', 'C_Node.test_real_plan'),
+    (RP, "BBM = [('0.3.0', 'bb_mission/60_sverka_bb_mission_e6b1.command'),\n       ('0.3.1', 'bb_mission_031/60_sverka_bb_mission_031_e6b1.command')]",
+     "BBM = [('0.3.1', 'bb_mission/60_sverka_bb_mission_e6b1.command'),\n       ('0.3.0', 'bb_mission_031/60_sverka_bb_mission_031_e6b1.command')]",
+     '15.12: версии пакетов bb_mission перепутаны', 'C_Node.test_real_plan'),
+    (RP, "    return rc == 0 and len(got) == 1 and", "    return len(got) == 1 and", '15.12: к 0.3.1 переходим и после отказа или «не так» окна 0.3.0',
+     'D2_BbmVersions.test_no_next_window_unless_other'),
+    (RP, "got[0].strip().startswith(BBM_OTHER + ' ')", "got[0].strip().startswith('СТОИТ')", '15.12: к 0.3.1 переходим по любой строке «СТОИТ…»',
+     'D2_BbmVersions.test_no_next_window_unless_other'),
+    (RP, "                        continue\n                    verdict = row.verdict", "                    verdict = row.verdict",
+     '15.12: с 0.3.1 не сверяет (поставленный 0.3.1 - ложное «не так»)', 'D2_BbmVersions.test_other_then_new_package_same'),
+    (RP, "(' (стоит bb_mission ' + ver + ')' if row.state == 'norm' else ' (сверка с bb_mission ' + ver + ')')", "' (стоит bb_mission ' + ver + ')'",
+     '15.12: «стоит 0.3.1» пишется и при «не так»', 'D2_BbmVersions.test_new_package_same_but_new_state_bad'),
+    (RP, "lines=before + row.lines", "lines=row.lines", '15.12: не сказано, что с 0.3.0 не совпало', 'D2_BbmVersions.test_other_then_new_package_same'),
+    (RP, "                    if ran and i + 1 < len(bbm) and bbm_other(rc, text):", "                    if ran and bbm_other(rc, text):",
+     '15.12: последний пакет «СТОИТ ДРУГОЕ» - шаг пропадает из итога', 'D2_BbmVersions.test_last_package_other_is_final'),
+    (W99, " ../pg1h_drone/run_pg1h.py", "", '15.12: окно 99 не проверяет, что run_pg1h.py рядом', 'H_MainAndWindow.test_window_99'),
+    # --- 17.12: pg1i ---
+    (RP, " else 'pg1i' if dr == t['pg1i'] else None\n", " else None\n", '17.12: сторож pg1i не опознан - ложное «не так» после 92i', 'C_Node.test_pg1e_runs_94_and_pg1f_runs_94f'),
+    (RP, " and t['pg1i_old'] == t['pg1g']\n", "\n", '17.12: не проверено, что pg1i ставится поверх pg1g', 'B_Guard.test_broken_table_is_refused'),
+    (RP, "t['pg1i'] not in (t['pg1e'], t['pg1f'], t['pg1g'], t['pg1h'])", "t['pg1i'] not in (t['pg1e'], t['pg1f'], t['pg1g'])", '17.12: pg1i может совпасть с pg1h', 'B_Guard.test_broken_table_is_refused'),
+    (RP, "        'pg1i': ('94i', 'pg1i_drone/94i_sostoyanie_uzla_pg1i_e6b1.command')}", "        'pg1i': ('94i', 'pg1h_drone/94h_sostoyanie_uzla_pg1h_e6b1.command')}",
+     '17.12: для pg1i запускается окно узла pg1h', 'C_Node.test_real_plan'),
+    (W99, " ../pg1i_drone/run_pg1i.py", "", '17.12: окно 99 не проверяет, что run_pg1i.py рядом', 'H_MainAndWindow.test_window_99'),
 ]
 IGNORE = shutil.ignore_patterns('out', '__pycache__', 'known_hosts_e6b1', 'flight_*', 'gcs_screens', '_aside*')
 INFRA = ('нет проекта рядом', 'ModuleNotFoundError', 'SyntaxError', 'IndentationError', 'ImportError', 'NameError')

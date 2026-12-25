@@ -16,7 +16,12 @@ What is checked (owner's task 24.11, via chat 1):
   * no require_map
   * sharp turns and flying backwards (the camera sees less behind the drone)
 Numbers that are not facts about the drone are marked so in 'why'.
+
+Studio 1.5 (15.12.2026, audit D-xx): the notes of the simulated drone (res['notes']: what the drone
+does differently) become 'info' findings, and three things are read from the program text:
+takeoff() whose result is not looked at (D-06), get_pos() (D-02, D-11), move() (D-13).
 """
+import ast
 import math
 
 from . import bbmap, coverage, hints
@@ -142,6 +147,12 @@ def review(source, mp, cam, res, budget_s=None):
             item['fix'] = 'Put more markers around the start marker so that two or more are in view, or take off a little higher.'
         findings.append(_f(item))
 
+    for n in res.get('notes', []):
+        findings.append(_f({'level': 'info', 'code': n.get('code', 'DRONE'), 'line': n.get('line', 0), 't': n.get('t'),
+                            'x': n.get('x'), 'y': n.get('y'), 'title': n['text'],
+                            'why': 'The studio does this, the drone does it differently (audit 15.12, %s).' % n.get('code', '')}))
+    findings.extend(_text_notes(source))
+
     if 'require_map' not in chk.get('used', []) and any(n in chk.get('used', []) for n in ('fly_to', 'fly_to_marker', 'move')):
         findings.append(_f({'level': 'warn', 'code': 'MAP_NAME', 'title': 'the program does not call drone.require_map(...)',
                             'why': 'The route only makes sense on its own map. If the drone has another map, it flies to other places.',
@@ -160,7 +171,9 @@ def review(source, mp, cam, res, budget_s=None):
         if best is not None and best < EDGE_WARN_M and best >= 0:
             findings.append(_f({'level': 'warn', 'code': 'EDGE', 't': at[0], 'x': at[1], 'y': at[2],
                                 'title': 'the path comes %.0f cm from the border where the guard lands the drone' % (best * 100),
-                                'why': 'The guard lands the drone outside the map + %.2f m. A real drone drifts around its target (5–15 cm is an estimate, not measured).' % margin,
+                                'why': 'The guard refuses targets outside the map + %.2f m. On the drone nothing lands it when it drifts out '
+                                       'during a flight: only the vision guard (no markers for 6 s) watches the position (audit D-08). '
+                                       'A real drone drifts around its target (5–15 cm is an estimate, not measured).' % margin,
                                 'fix': 'Keep the route at least 15 cm inside: move the point inwards or add markers at the edge.'}))
         if outside is not None:
             findings.append(_f({'level': 'info', 'code': 'OUTSIDE_MARKERS', 't': outside[0], 'x': outside[1], 'y': outside[2],
@@ -222,11 +235,61 @@ def review(source, mp, cam, res, budget_s=None):
     return _done(findings, stats)
 
 
+def _drone_calls(source):
+    """[(name, line, result_used)] for every drone.<name>(...) call in the program."""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return []
+    bare = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}
+    out = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and \
+                isinstance(n.func.value, ast.Name) and n.func.value.id == 'drone':
+            out.append((n.func.attr, n.lineno, id(n) not in bare))
+    return sorted(out, key=lambda c: c[1])
+
+
+def _text_notes(source):
+    """Info findings read from the program text (1.5, audit D-06, D-02/D-11, D-13)."""
+    calls = _drone_calls(source)
+    out = []
+    bare = [c for c in calls if c[0] == 'takeoff' and not c[2]]
+    if bare:
+        out.append(_f({'level': 'info', 'code': 'D-06', 'line': bare[0][1],
+                       'title': 'the result of drone.takeoff(...) is not checked',
+                       'why': 'On the drone the takeoff looks at ONE camera frame; on the floor the marker is read in only part '
+                              'of the frames (20EC: 47 %; e6b1 not measured), so a takeoff can be refused. The program then '
+                              'goes on without flying, and the run still ends "ok" (audit D-06, likely).',
+                       'fix': 'Check it: “if not drone.takeoff(height=0.9): exit(1)”. A second try is allowed when the '
+                              'first one was refused on the ground (only a takeoff that started counts).'}))
+    gp = [c for c in calls if c[0] == 'get_pos']
+    if gp:
+        out.append(_f({'level': 'info', 'code': 'D-11', 'line': gp[0][1],
+                       'title': 'drone.get_pos() can give None, and its z is not the studio z',  # D-11, D-02
+                       'why': 'On the drone a short gap of the position reaches the program as (None, None, None); how often is '
+                              'not measured, the studio does it in every 7th call. Its z is the EKF height of the drone '
+                              '(bb_mission 0.3.0 and 0.3.1; on e6b1 +7…+9 m on the ground), not the studio map with the floor at -0.11 '
+                              '(audit D-11, D-02).',
+                       'fix': 'Check before using it: “x, y, z = drone.get_pos()” then “if x is None: …”. Compare heights only '
+                              'with the height read after the takeoff.'}))
+    mv = [c for c in calls if c[0] == 'move']
+    if mv:
+        out.append(_f({'level': 'info', 'code': 'D-13', 'line': mv[0][1],
+                       'title': 'drone.move() goes where the nose of the drone points',
+                       'why': 'The studio puts the nose along the arrow of marker 0. On the drone nobody checks the heading '
+                              'at the start: a drone put down sideways flies move(x=0.5) to the side (audit D-13).',
+                       'fix': 'At the start put the drone with its nose along the arrow on the map, or use fly_to / '
+                              'fly_to_marker (they do not depend on the heading).'}))
+    return out
+
+
 _ORDER = {'error': 0, 'warn': 1, 'info': 2}
 
 
 def _done(findings, stats):
-    findings.sort(key=lambda f: (_ORDER[f['level']], f['t'] if f['t'] is not None else -1, f['line']))
+    # 1.5: at the same time a finding with a program line comes before one of the runner (line 0)
+    findings.sort(key=lambda f: (_ORDER[f['level']], f['t'] if f['t'] is not None else -1, f['line'] == 0, f['line']))
     if any(f['level'] == 'error' for f in findings):
         verdict = 'not_ready'
     elif any(f['level'] == 'warn' for f in findings):

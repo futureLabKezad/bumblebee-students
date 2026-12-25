@@ -7,6 +7,11 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const nrm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+function floorRGB() {                         // the floor colour as [r, g, b] (a #rrggbb or rgb() CSS value)
+  const v = css('--floor').trim(), m = v.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i);
+  if (m) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+  const n = v.match(/\d+(\.\d+)?/g); return n && n.length >= 3 ? n.slice(0, 3).map(Number) : [43, 42, 40];
+}
 function floorZ() { return Number.isFinite(+state.map.z) ? +state.map.z : -0.32; }
 function sceneBounds() {
   const ms = state.map.markers;
@@ -71,6 +76,7 @@ function render3d() {
   const sky = g3.createLinearGradient(0, 0, 0, H3); sky.addColorStop(0, css('--sky-top')); sky.addColorStop(1, css('--sky-bot'));
   g3.fillStyle = sky; g3.fillRect(0, 0, W3, H3);
   B = camBasis(); F3 = (H3 / 2) / Math.tan(cam3.fov / 2);
+  if (GL3) GL3.clear();                                  // the drone layer is redrawn with the scene
   const zf = floorZ(), [bx0, by0, bx1, by1] = sceneBounds();
   // floor: a plate under the field and a 0.5 m grid
   const gx0 = Math.floor((bx0 - 1.0) * 2) / 2, gx1 = Math.ceil((bx1 + 1.0) * 2) / 2, gy0 = Math.floor((by0 - 1.0) * 2) / 2, gy1 = Math.ceil((by1 + 1.0) * 2) / 2;
@@ -81,6 +87,17 @@ function render3d() {
   }
   g3.lineWidth = 1;
   poly3([[gx0, gy0, zf], [gx1, gy0, zf], [gx1, gy1, zf], [gx0, gy1, zf]], css('--floor'), null);
+  // the heat map on the floor (11.12), same colours as the Map tab, mixed with the floor colour here and drawn
+  // opaque, so the slightly overlapping cells leave no seams; the floor grid lines are drawn over it
+  const hg = state.grid;
+  if (hg && $('heat') && $('heat').checked) {
+    const fl = floorRGB(), e = hg.step / 2 + 0.003, zh = zf + 0.0005;
+    for (let j = 0; j < hg.ny; j++) for (let i = 0; i < hg.nx; i++) {
+      const cx = hg.x0 + i * hg.step, cy = hg.y0 + j * hg.step, c = heatRGBA(hg.counts[j][i]), a = c[3];
+      const rgb = [0, 1, 2].map(k => Math.round(fl[k] * (1 - a) + c[k] * a));
+      poly3([[cx - e, cy - e, zh], [cx + e, cy - e, zh], [cx + e, cy + e, zh], [cx - e, cy + e, zh]], 'rgb(' + rgb.join(',') + ')', null);
+    }
+  }
   for (let x = gx0; x <= gx1 + 1e-9; x += 0.5) { g3.strokeStyle = Math.abs(x - Math.round(x)) < 1e-6 ? css('--floor-line') : css('--grid'); line3([x, gy0, zf], [x, gy1, zf]); }
   for (let y = gy0; y <= gy1 + 1e-9; y += 0.5) { g3.strokeStyle = Math.abs(y - Math.round(y)) < 1e-6 ? css('--floor-line') : css('--grid'); line3([gx0, y, zf], [gx1, y, zf]); }
   // axes from the map origin
@@ -95,13 +112,21 @@ function render3d() {
     poly3([[bx0 - mg, by0 - mg, zf], [bx1 + mg, by0 - mg, zf], [bx1 + mg, by1 + mg, zf], [bx0 - mg, by1 + mg, zf]], null, css('--err'));
     g3.setLineDash([]);
   }
-  // markers: a white frame, the black square, the ID
+  // markers (11.12): a white frame, the real ArUco pattern (DICT_4X4_100), the ID on a small tag beside it
   for (const m of state.map.markers) {
-    const z = zf + 0.002, big = Object.assign({}, m, { length: m.length * 1.28 });
-    poly3(corners(big).map(([x, y]) => [x, y, z]), '#ffffff', css('--floor-line'));
-    poly3(corners(m).map(([x, y]) => [x, y, z]), m.id === state.sel ? css('--accent') : '#1d1d1f', null);
-    const c = proj([m.x, m.y, z]);
-    if (c) { const fs = Math.max(8, Math.min(22, F3 * m.length * 0.42 / c[2])); g3.font = '600 ' + fs.toFixed(0) + 'px system-ui'; g3.fillStyle = '#ffffff'; g3.textAlign = 'center'; g3.textBaseline = 'middle'; g3.fillText(String(m.id), c[0], c[1]); g3.textAlign = 'start'; g3.textBaseline = 'alphabetic'; }
+    const z = zf + 0.002, big = Object.assign({}, m, { length: m.length * 1.28 }), sel = m.id === state.sel;
+    poly3(corners(big).map(([x, y]) => [x, y, z]), '#ffffff', sel ? css('--accent') : css('--floor-line'));
+    poly3(corners(m).map(([x, y]) => [x, y, z]), '#111111', null);
+    const cells = arucoCells(m);
+    if (cells) for (const q of cells) poly3(q.map(([x, y]) => [x, y, z + 0.0005]), '#ffffff', null);
+    if (sel) { g3.lineWidth = 3; poly3(corners(big).map(([x, y]) => [x, y, z + 0.001]), null, css('--accent')); g3.lineWidth = 1; }
+    const off = m.length * 0.64 * Math.SQRT2 + 0.06, tp = proj([m.x, m.y - off, z]);   // beside the frame (map −y), never on it
+    if (tp) {
+      const fs = Math.max(9, Math.min(16, F3 * m.length * 0.30 / tp[2])); g3.font = '600 ' + fs.toFixed(0) + 'px system-ui';
+      const t = String(m.id), w = g3.measureText(t).width + 8;
+      g3.fillStyle = 'rgba(0, 0, 0, 0.55)'; g3.fillRect(tp[0] - w / 2, tp[1] - fs * 0.65, w, fs * 1.3);
+      g3.fillStyle = '#ffffff'; g3.textAlign = 'center'; g3.textBaseline = 'middle'; g3.fillText(t, tp[0], tp[1]); g3.textAlign = 'start'; g3.textBaseline = 'alphabetic';
+    }
   }
   const r = state.sim, p = r ? sampleAt(state.t) : null;
   $('viewempty').hidden = !!(r && r.trace && r.trace.length);
@@ -141,24 +166,129 @@ function render3d() {
   }
   updateViewInfo(p);
 }
+// ---------- the Shmel model (11.12.2026): the Gazebo mesh at 1:1 (35_shmel_mesh.js), one blue colour, flat shading, WebGL ----------
+// Props are drawn here so they can spin: motors at ±0.2262 m, 15" props (ЭТАЛОН_РАЗМЕРОВ_20EC.md).
+// Body frame: f forward, l left, u up, origin = centre B (base_link, the point the simulation moves).
+const SH = { motor: 0.2262, motorU: 0.016, propR: 0.19, propU: 0.046, legU: -0.217, skidL: 0.177, rpsArmed: 7.3 };
+function shBox(f0, f1, l0, l1, u0, u1, tone) {
+  const v = [[f0, l0, u0], [f1, l0, u0], [f1, l1, u0], [f0, l1, u0], [f0, l0, u1], [f1, l0, u1], [f1, l1, u1], [f0, l1, u1]];
+  return [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].map(ix => ({ pts: ix.map(i => v[i]), tone }));
+}
+function shProps(t, spinning) {                           // two-blade props; a blurred disc while they spin
+  const F = [];
+  for (const [sf, sl, dir] of [[1, 1, 1], [-1, -1, 1], [1, -1, -1], [-1, 1, -1]]) {
+    const cf = sf * SH.motor, cl = sl * SH.motor, u = SH.propU;
+    const play = Math.max(1, parseFloat(($('speed') || {}).value) || 1);    // same on-screen spin at ×5 and ×20 (no wagon-wheel flicker)
+    const a0 = (spinning ? dir * 2 * Math.PI * SH.rpsArmed * t / play : 0) + (sf * sl > 0 ? 0.3 : 1.2);
+    if (spinning) {
+      const disc = []; for (let i = 0; i < 24; i++) { const a = 2 * Math.PI * i / 24; disc.push([cf + SH.propR * Math.cos(a), cl + SH.propR * Math.sin(a), u]); }
+      F.push({ pts: disc, tone: -2 });
+    }
+    for (const k of [0, Math.PI]) {
+      const a = a0 + k, ca = Math.cos(a), sa = Math.sin(a), w = 0.016;
+      const tip = [cf + SH.propR * ca, cl + SH.propR * sa], nx = -sa * w, ny = ca * w;
+      F.push({ pts: [[cf + nx * 0.6, cl + ny * 0.6, u], [tip[0] + nx * 0.4, tip[1] + ny * 0.4, u], [tip[0] - nx * 0.4, tip[1] - ny * 0.4, u], [cf - nx * 0.6, cl - ny * 0.6, u]], tone: -3 });
+    }
+  }
+  return F;
+}
+// tilt from the motion, as a multirotor does: thrust leans along (horizontal acceleration + drag) / g.
+// At the tested 0.10 m/s this is 1-3 degrees, as in Gazebo; the turns of the route are stops, the nose keeps its heading.
+function droneTilt(t) {
+  const h = 0.4, a = sampleAt(t - h), b = sampleAt(t), c = sampleAt(t + h);
+  if (!a || !b || !c || !b[5]) return [0, 0, 1];
+  const vx = (c[1] - a[1]) / (2 * h), vy = (c[2] - a[2]) / (2 * h);
+  const ax = (c[1] - 2 * b[1] + a[1]) / (h * h), ay = (c[2] - 2 * b[2] + a[2]) / (h * h);
+  const zr = (state.sim.trace[0] || b)[3];
+  if (b[3] - zr < 0.03) return [0, 0, 1];                // on the floor: no lean
+  const DRAG = 2.0, G = 9.81;                             // 1/s: a light 1:1 multirotor at low speed
+  let tx = ax + DRAG * vx, ty = ay + DRAG * vy;
+  const lim = G * Math.tan(15 * Math.PI / 180), m = Math.hypot(tx, ty);
+  if (m > lim) { tx *= lim / m; ty *= lim / m; }
+  return nrm([tx, ty, G]);
+}
+// ---------- WebGL layer for the drone: a transparent canvas over #view3d with the same camera (depth-tested) ----------
+const GL3 = (() => {
+  const c = document.createElement('canvas');
+  c.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;';
+  v3.parentElement.insertBefore(c, v3.nextSibling);
+  const gl = c.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
+  if (!gl) { c.remove(); return null; }
+  const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec3 aP; attribute vec3 aN; uniform mat4 uVP; uniform mat4 uM; uniform vec3 uL; varying float vL;' +
+    'void main(){ vec3 n = normalize(mat3(uM) * aN); vL = 0.40 + 0.60 * abs(dot(n, uL)); gl_Position = uVP * uM * vec4(aP, 1.0); }'));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, 'precision mediump float; varying float vL; uniform vec4 uC;' +
+    'void main(){ gl_FragColor = vec4(uC.rgb * vL * uC.a, uC.a); }'));
+  gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { c.remove(); return null; }
+  const loc = { P: gl.getAttribLocation(pr, 'aP'), N: gl.getAttribLocation(pr, 'aN'), VP: gl.getUniformLocation(pr, 'uVP'), M: gl.getUniformLocation(pr, 'uM'), L: gl.getUniformLocation(pr, 'uL'), C: gl.getUniformLocation(pr, 'uC') };
+  // flat-shaded triangle soup: every triangle gets its own normal
+  function soup(tris) {                    // tris: array of [a, b, c] points
+    const P = new Float32Array(tris.length * 9), N = new Float32Array(tris.length * 9);
+    tris.forEach((t, i) => { const n = nrm(crs(sub(t[1], t[0]), sub(t[2], t[0]))); for (let j = 0; j < 3; j++) { P.set(t[j], i * 9 + j * 3); N.set(n, i * 9 + j * 3); } });
+    return { P, N, n: tris.length * 3 };
+  }
+  const b64 = (str) => { const s2 = atob(str), u8 = new Uint8Array(s2.length); for (let i = 0; i < s2.length; i++) u8[i] = s2.charCodeAt(i); return u8.buffer; };
+  const vi = new Int16Array(b64(SHMEL_MESH.v)), fi = new Uint16Array(b64(SHMEL_MESH.f)), k = 0.5 / 32767;
+  const V = (i) => [vi[3 * i] * k, vi[3 * i + 1] * k, vi[3 * i + 2] * k], mesh = [];
+  for (let i = 0; i < fi.length; i += 3) mesh.push([V(fi[i]), V(fi[i + 1]), V(fi[i + 2])]);
+  const mk = (data) => { const bp = gl.createBuffer(), bn = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bp); gl.bufferData(gl.ARRAY_BUFFER, data.P, gl.STATIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, bn); gl.bufferData(gl.ARRAY_BUFFER, data.N, gl.STATIC_DRAW); return { bp, bn, n: data.n }; };
+  // a white arrowhead on the lid (top of the body at u = +0.030) pointing forward (+f), so the heading is seen
+  const AU = 0.033, arrow = [[[-0.02, -0.05, AU], [0.035, 0, AU], [-0.02, 0.05, AU]]];   // just the head, no shaft, ~85 deg tip (owner)
+  const arrowB = mk(soup(arrow));
+  const body = mk(soup(mesh)), dyn = { bp: gl.createBuffer(), bn: gl.createBuffer(), n: 0 };
+  function draw(buf, rgba, M) {
+    gl.uniformMatrix4fv(loc.M, false, M); gl.uniform4fv(loc.C, rgba);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.bp); gl.enableVertexAttribArray(loc.P); gl.vertexAttribPointer(loc.P, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.bn); gl.enableVertexAttribArray(loc.N); gl.vertexAttribPointer(loc.N, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, buf.n);
+  }
+  function setDyn(tris) { const d = soup(tris); gl.bindBuffer(gl.ARRAY_BUFFER, dyn.bp); gl.bufferData(gl.ARRAY_BUFFER, d.P, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, dyn.bn); gl.bufferData(gl.ARRAY_BUFFER, d.N, gl.DYNAMIC_DRAW); dyn.n = d.n; return dyn; }
+  return {
+    clear() {
+      const dpr = window.devicePixelRatio || 1, w = Math.round(W3 * dpr), h = Math.round(H3 * dpr);
+      c.style.left = v3.offsetLeft + 'px'; c.style.top = v3.offsetTop + 'px'; c.style.width = W3 + 'px'; c.style.height = H3 + 'px';
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      gl.viewport(0, 0, c.width, c.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    },
+    drone(pos, R, t, spinning) {           // R: body -> world, columns; the camera B, F3, W3, H3 as the 2D view
+      const near = 0.02, far = 200, A = (far + near) / (far - near), Bz = -2 * far * near / (far - near), sx = 2 * F3 / W3, sy = 2 * F3 / H3;
+      const r = B.r, u = B.u, f = B.f, e = B.eye, de = (v) => -dot(v, e);
+      const VP = new Float32Array([sx * r[0], sy * u[0], A * f[0], f[0], sx * r[1], sy * u[1], A * f[1], f[1], sx * r[2], sy * u[2], A * f[2], f[2], sx * de(r), sy * de(u), A * de(f) + Bz, de(f)]);
+      const M = new Float32Array([R[0][0], R[0][1], R[0][2], 0, R[1][0], R[1][1], R[1][2], 0, R[2][0], R[2][1], R[2][2], 0, pos[0], pos[1], pos[2], 1]);
+      gl.useProgram(pr); gl.uniformMatrix4fv(loc.VP, false, VP); gl.uniform3fv(loc.L, nrm([-0.35, -0.45, 0.82]));
+      gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+      draw(body, [0.0, 0.44, 0.89, 1], M);
+      draw(arrowB, [1, 1, 1, 1], M);
+      const pr2 = shProps(t, spinning), blades = [], discs = [];
+      for (const fc of pr2) { const q = fc.pts, out = fc.tone === -2 ? discs : blades; for (let i = 1; i + 1 < q.length; i++) out.push([q[0], q[i], q[i + 1]]); }
+      draw(setDyn(blades), [0.04, 0.16, 0.36, 1], M);
+      if (discs.length) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); draw(setDyn(discs), [0.0, 0.44, 0.89, 0.18], M); gl.depthMask(true); }
+    },
+  };
+})();
 function drawDrone3(p, yaw) {
   const [x, y, z] = [p[1], p[2], p[3]], zf = floorZ();
-  g3.setLineDash([3, 4]); g3.strokeStyle = css('--muted'); g3.lineWidth = 1; line3([x, y, z], [x, y, zf]); g3.setLineDash([]);
-  poly3(circle3(x, y, zf + 0.004, 0.16, 20), 'rgba(0, 0, 0, 0.12)', null);          // shadow
-  const parts = [];
+  g3.setLineDash([3, 4]); g3.strokeStyle = css('--muted'); g3.lineWidth = 1; line3([x, y, z + SH.legU], [x, y, zf]); g3.setLineDash([]);
+  poly3(circle3(x, y, zf + 0.004, 0.24, 24), 'rgba(0, 0, 0, 0.14)', null);       // shadow
+  const up = droneTilt(p[0]), axis = crs([0, 0, 1], up), sn = Math.hypot(axis[0], axis[1], axis[2]), cs = up[2];
+  const k = sn > 1e-9 ? [axis[0] / sn, axis[1] / sn, axis[2] / sn] : [0, 0, 1];
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const rot = (v) => {                                    // body -> yaw -> tilt (Rodrigues) -> world
+    const w = [cy * v[0] - sy * v[1], sy * v[0] + cy * v[1], v[2]];
+    if (sn < 1e-9) return w;
+    const kx = crs(k, w), kd = dot(k, w);
+    return [w[0] * cs + kx[0] * sn + k[0] * kd * (1 - cs), w[1] * cs + kx[1] * sn + k[1] * kd * (1 - cs), w[2] * cs + kx[2] * sn + k[2] * kd * (1 - cs)];
+  };
+  if (GL3) { GL3.drone([x, y, z], [rot([1, 0, 0]), rot([0, 1, 0]), rot([0, 0, 1])], p[0], !!p[5]); return; }
+  // no WebGL: the simple drawing of GCS 1.4.1
   for (let i = 0; i < 4; i++) {
     const a = yaw + Math.PI / 4 + i * Math.PI / 2, mx = x + ARM * Math.cos(a), my = y + ARM * Math.sin(a);
-    const c = toCam([mx, my, z]); parts.push({ depth: c[2], mx, my, a });
+    g3.strokeStyle = css('--drone'); g3.lineWidth = 3; line3([x, y, z], [mx, my, z]);
+    poly3(circle3(mx, my, z + 0.02, ROTOR_R, 22), css('--rotor'), css('--path'));
   }
-  parts.sort((a, b) => b.depth - a.depth);                                        // far rotors first
-  for (const q of parts) {
-    g3.strokeStyle = css('--drone'); g3.lineWidth = 3; line3([x, y, z], [q.mx, q.my, z]);
-    poly3(circle3(q.mx, q.my, z + 0.02, ROTOR_R, 22), css('--rotor'), css('--path'));
-  }
-  const c = Math.cos(yaw), s = Math.sin(yaw), h = 0.07;
-  const body = [[1.4 * h, h], [1.4 * h, -h], [-h, -h], [-h, h]].map(([f, l]) => [x + c * f - s * l, y + s * f + c * l, z + 0.03]);
-  poly3(body, css('--drone'), null);
-  g3.strokeStyle = '#ff9500'; g3.lineWidth = 3; line3([x, y, z + 0.04], [x + c * 0.32, y + s * 0.32, z + 0.04]);     // nose
+  g3.strokeStyle = '#ff9500'; g3.lineWidth = 3; line3([x, y, z + 0.04], [x + cy * 0.32, y + sy * 0.32, z + 0.04]);
 }
 function updateViewInfo(p) {
   const box = $('viewinfo'); box.textContent = '';
@@ -169,7 +299,7 @@ function updateViewInfo(p) {
   add('x, y', fmt(p[1], 2) + ', ' + fmt(p[2], 2) + ' m');
   add('above the floor', fmt(p[3] - zr, 2) + ' m');
   add('markers in view', fmt(p[4], 1));
-  add('', p[5] ? 'in the air' : 'on the ground');
+  add('', p[5] ? (p[3] - zr < 0.03 ? 'motors on, on the ground' : 'in the air') : 'on the ground');
 }
 // ---------- mouse: rotate, pan, zoom; click a problem pin ----------
 let drag3 = null;

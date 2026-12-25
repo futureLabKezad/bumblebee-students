@@ -41,7 +41,12 @@ from bbflight import apidoc, bbmap, codecheck  # noqa: E402
 
 # Only this one package of the CDN, not the whole host (any npm package and GitHub repo lives there).
 CDN = 'https://cdn.jsdelivr.net/npm/pyodide@%s/' % fetch_pyodide.VERSION
-EXAMPLES = ('flight_marker_student.py', 'flight_marker_loop_student.py', 'corner_18_student.py')
+EXAMPLES = ('flight_marker_student.py', 'flight_marker_loop_student.py', 'corner_18_student.py',
+            # ready scenarios for the school internship (11.12.2026); all pass the simulation
+            'square_student.py', 'snake_student.py', 'perimeter_student.py', 'height_steps_student.py',
+            'careful_student.py', 'lights_and_sound_student.py', 'time_limit_student.py')
+# courier_nearest_student.py and courier_brute_force_student.py are the answers of the Tuesday contest: kept in
+# examples/ (and workshop_shkola_20261214/otvety_instruktora), not in the studio list
 INLINE_SCRIPT = re.compile(r'<script>(.*?)</script>', re.S)      # the executable one: no attributes
 
 

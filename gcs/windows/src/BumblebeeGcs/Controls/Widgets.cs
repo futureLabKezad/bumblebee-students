@@ -71,14 +71,17 @@ public sealed class AlarmBanner : Grid
 {
     private readonly TextBlock _text;
 
-    public AlarmBanner(string glyph)
+    /// <param name="background">Default: the red of an alarm. The "RC controller is operating" banner
+    /// (not an alarm, a state everybody must see) has its own colours.</param>
+    public AlarmBanner(string glyph, Windows.UI.Color? background = null, Windows.UI.Color? foreground = null)
     {
-        var icon = Ui.Icon(glyph, Palette.IconMd, Colors.White);
-        _text = Ui.Text("", Fonts.BodyStrong, Colors.White);
+        var ink = foreground ?? Colors.White;
+        var icon = Ui.Icon(glyph, Palette.IconMd, ink);
+        _text = Ui.Text("", Fonts.BodyStrong, ink);
         _text.TextWrapping = TextWrapping.Wrap;
         _text.VerticalAlignment = VerticalAlignment.Center;
         icon.VerticalAlignment = VerticalAlignment.Center;
-        Background = Palette.Brush(Palette.Danger);
+        Background = Palette.Brush(background ?? Palette.Danger);
         Padding = new Thickness(Palette.S4, Palette.S2 + 2, Palette.S4, Palette.S2 + 2);
         HorizontalAlignment = HorizontalAlignment.Stretch;
         Children.Add(Ui.HStack(Palette.S2, icon, _text));

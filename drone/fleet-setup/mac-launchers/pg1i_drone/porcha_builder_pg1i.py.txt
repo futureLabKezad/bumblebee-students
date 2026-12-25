@@ -1,0 +1,9 @@
+    # --- сборщик pg1i (17.12: шаг собран из pg1h_drone) ---
+    (MK, '"(pg1i, drone_pkg_pg1i_e6b1_20261217, ред. 2 17.12 14:50)", 1),\n', '"(pg1i, drone_pkg_pg1i_e6b1_20261217, ред. 2 17.12 14:51)", 1),\n',
+     'сборщик собирает не то, что лежит', 'A_Build.test_rebuild_equals_shipped'),
+    (MK, "    ('ebf11068', PG1I[:8]),\n", "", 'сборщик: короткая сумма pg1h не заменена', 'A_Build.test_rebuild_equals_shipped'),
+    (MK, "    (re.escape(PG1H), PG1I),\n", "", 'сборщик: полная сумма pg1h не заменена', 'A_Build.test_rebuild_equals_shipped'),
+    (MK, "        if sha(b) != want:\n", "        if False:\n", 'сборщик не сверяет исходники pg1h_drone', 'A_Build.test_builder_refuses_other_sources'),
+    (MK, "    if sha(db) != PG1I:\n", "    if False:\n", 'сборщик берёт любой drone.py пакета', 'A_Build.test_builder_refuses_other_sources'),
+    (MK, "        if os.path.exists(os.path.join(root, k)):\n", "        if False:\n", 'сборщик не отказывает при готовых файлах', 'A_Build.test_builder_refuses_to_overwrite'),
+]

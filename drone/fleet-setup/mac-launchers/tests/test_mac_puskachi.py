@@ -888,10 +888,17 @@ class F_MacKeyScripts(unittest.TestCase):
 
 class G_Commands(unittest.TestCase):
     ALL = sorted(glob.glob(os.path.join(SRC, '*.command')) + glob.glob(os.path.join(SRC, '*', '*.command')))
-    CHANGE = ('00_', '00b_', '01_', '02_', '61_', '62_', '81_', '82_', '92_', '93_', '92f_', '93f_', '92g_', '93g_')       # 61, 62 - bb_mission/ (01.12); 92f, 93f - pg1f_drone/ (04.12); 92g, 93g - pg1g_drone/ (05.12)
+    CHANGE = ('00_', '00b_', '01_', '02_', '61_', '62_', '81_', '82_', '92_', '93_', '92f_', '93f_', '92g_', '93g_', '92l_', '93l_', '92h_', '93h_', '92i_', '93i_')       # 61, 62 - bb_mission/ (01.12), bb_mission_031/ (15.12); 92f, 93f - pg1f_drone/ (04.12); 92g, 93g - pg1g_drone/, 92l, 93l - led_drone/ (05.12); 92h, 93h - pg1h_drone/ (15.12); 92i, 93i - pg1i_drone/ (17.12)
 
     def test_static(self):
-        self.assertEqual(len(self.ALL), 31)                 # + bb_mission/60, 61, 62, 80 (01.12); + 95, 96, 99 и pg1f_drone/91f-94f (04.12); + pg1g_drone/91g-94g и 97 (05.12)
+        self.assertEqual(len(self.ALL), 45)                 # + bb_mission/60, 61, 62, 80 (01.12); + 95, 96, 99 и pg1f_drone/91f-94f (04.12); + pg1g_drone/91g-94g, 97 и led_drone/91l-93l (05.12); + bb_mission_031/60-62, pg1h_drone/91h-94h (15.12); + pg1i_drone/91i-94i (17.12)
+        self.assertEqual(sum(os.path.basename(p).startswith(self.CHANGE) for p in self.ALL), 22)      # окон «МЕНЯЕТ ДРОН»: 16 + 61, 62 (0.3.1), 92h, 93h, 92i, 93i
+        for rel in ('bb_mission_031/60_sverka_bb_mission_031_e6b1.command', 'bb_mission_031/61_ustanovka_bb_mission_031_e6b1.command',
+                    'bb_mission_031/62_otkat_bb_mission_031_e6b1.command', 'pg1h_drone/91h_sverka_pg1h_e6b1.command',
+                    'pg1h_drone/92h_ustanovka_pg1h_e6b1.command', 'pg1h_drone/93h_otkat_pg1h_e6b1.command', 'pg1h_drone/94h_sostoyanie_uzla_pg1h_e6b1.command',
+                    'pg1i_drone/91i_sverka_pg1i_e6b1.command', 'pg1i_drone/92i_ustanovka_pg1i_e6b1.command', 'pg1i_drone/93i_otkat_pg1i_e6b1.command',
+                    'pg1i_drone/94i_sostoyanie_uzla_pg1i_e6b1.command'):
+            self.assertIn(os.path.join(SRC, rel), self.ALL, rel)
         for p in self.ALL:
             n = os.path.basename(p)
             with open(p, encoding='utf-8') as f:
@@ -950,7 +957,7 @@ class J_AfterFlight(unittest.TestCase):
         a = pc.index("$remote = @'")
         b = pc.index("'@", a)
         self.assertEqual(run_after.remote_script(), '\n'.join(pc[a + 1:b]))
-        self.assertTrue(run_after.remote_script().startswith('[ "$(hostname)" = "bumblebee-e6b1" ] && [ "$(cat /sys/class/net/wlan0/address)" = "2c:cf:67:d7:e6:b1" ]'))
+        self.assertTrue(run_after.remote_script().startswith('[ "$(hostname)" = "bumblebee-e6b1" ] && [ "$(cat /sys/class/net/wlan0/address)" = "02:00:00:00:e6:b1" ]'))
 
     def setUp(self):
         self.d = tempfile.mkdtemp(dir=SB)

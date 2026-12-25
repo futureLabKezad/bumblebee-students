@@ -83,7 +83,9 @@ enum KnownFleet {
 
 /// A found row is re-probed (TCP :9090) every `period` seconds. One miss greys
 /// it out, `goneAfter` misses in a row remove it: a drone switched off leaves
-/// the list within about half a minute, a short Wi-Fi blip only greys it.
+/// the list within about half a minute, a short Wi-Fi blip only greys it. The
+/// drone the app is connected to is checked by its open rosbridge socket
+/// instead while that socket answers (`needsProbe`).
 enum Liveness: Equatable {
     case live, unsure, gone
 
@@ -94,6 +96,18 @@ enum Liveness: Equatable {
 
     static func of(misses: Int) -> Liveness {
         misses <= 0 ? .live : (misses < goneAfter ? .unsure : .gone)
+    }
+
+    /// Whether a re-probe opens a TCP connection to the row at `rowIP`.
+    /// `connectedHost`: the address the app is connected to now (nil when not
+    /// connected); `linkUp`: its rosbridge socket answers now. That drone gets
+    /// no extra probe while its socket answers: the socket (ping every 2 s,
+    /// dropped after 4 s without an answer) already shows :9090 answers there,
+    /// so the row counts as answered. Socket down, another address, or not
+    /// connected (also right after Disconnect): probed as before.
+    static func needsProbe(rowIP: String, connectedHost: String?, linkUp: Bool) -> Bool {
+        guard linkUp, let host = connectedHost, !host.isEmpty else { return true }
+        return host != rowIP
     }
 }
 

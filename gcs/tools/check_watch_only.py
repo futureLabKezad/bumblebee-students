@@ -58,6 +58,11 @@ ALLOWED_API = {
     # these ask the drone's guarded runner (bb_mission) and are checked there.
     '/api/map', '/api/map/status',
     '/api/mission/check', '/api/mission/start', '/api/mission/stop', '/api/mission/status',
+    # The 4 flight-record requests (bb_mission 0.3.0) -- owner's decision 30.11.2026: the records of the
+    # flights are kept through the GCS (the scheme of 26.11: the drone records, the GCS takes the folder
+    # after the flight). They only READ what the drone has recorded and tell it that a flight is in the
+    # archive on the PC; the drone gives nothing while a mission is on or the vehicle is armed.
+    '/api/flights', '/api/flights/manifest', '/api/flights/file', '/api/flights/received',
 }
 
 # Names that only appear when something commands the flight controller.

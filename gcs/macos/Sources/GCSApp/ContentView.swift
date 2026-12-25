@@ -48,7 +48,26 @@ struct MainShell: View {
     /// «Полёт» of this connection: the page, its bridge to the drone and STOP FLIGHT. It lives
     /// as long as this shell, so the editor's text and Python stay when another section is shown.
     @StateObject private var flight = FlightModel()
+    /// «Flights»: the records of the flights are taken from the drone into the archive on this Mac
+    /// whatever section is shown (FlightsSync is asked every few seconds; during a flight nothing is taken).
+    @StateObject private var records = FlightRecordsModel()
     @State private var askDisconnect = false
+
+    /// 1.5.0, over every section: the RC controller (the pilot) or a failsafe flies the armed drone, not
+    /// the program. From the telemetry at once; the mission server's word (read with the flights look)
+    /// tells an automatic mode of a failsafe from the program's own landing.
+    private var rc: RcOperating? {
+        RcControl.now(armed: telemetry.armed, mode: telemetry.mode, server: records.serverControl, now: MonoClock.now)
+    }
+
+    /// The same question for the Flight model (asked before and after «Take off?»); holds nothing alive.
+    private static func rcSource(app: AppState, records: FlightRecordsModel) -> () -> RcOperating? {
+        { [weak app, weak records] in
+            guard let app = app else { return nil }
+            return RcControl.now(armed: app.telemetry.armed, mode: app.telemetry.mode,
+                                 server: records?.serverControl, now: MonoClock.now)
+        }
+    }
 
     var body: some View {
         NavigationSplitView {
@@ -57,6 +76,9 @@ struct MainShell: View {
         } detail: {
             VStack(spacing: 0) {
                 // Safety banners stay on top of every section until they clear.
+                if let rc = rc {
+                    AlarmBanner(text: rc.banner, icon: "gamecontroller.fill", background: Theme.accent, foreground: Theme.bg)
+                }
                 if telemetry.fcLost { AlarmBanner(text: FcLostAlarm.text, icon: "exclamationmark.octagon.fill") }
                 if let low = telemetry.lowBattery { AlarmBanner(text: low, icon: "battery.25percent") }
                 // On a drone's hotspot by choice ("Connect directly") is fine; macOS
@@ -70,6 +92,7 @@ struct MainShell: View {
                     switch section ?? .dashboard {
                     case .dashboard: DashboardView()
                     case .flight: FlightView(model: flight)
+                    case .flights: FlightsView(model: records)
                     case .entertainment: EntertainmentView()
                     case .settings: SettingsView()
                     }
@@ -84,6 +107,14 @@ struct MainShell: View {
                     try? await Task.sleep(nanoseconds: 15_000_000_000)
                 }
             }
+            .task {
+                // One look at the drone's flight records and at who flies, every 5 s.
+                while !Task.isCancelled {
+                    records.look(host: app.droneHost, connected: app.connected,
+                                 flying: records.flying(armed: telemetry.armed, missionActive: flight.missionActive))
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                }
+            }
             .alert("Not the drone you picked", isPresented: Binding(
                 get: { app.identityMismatch != nil }, set: { if !$0 { app.identityMismatch = nil } })) {
                 Button("Disconnect", role: .cancel) { app.disconnect() }
@@ -92,8 +123,11 @@ struct MainShell: View {
                 Text(app.identityMismatch ?? "")
             }
         }
-        .onAppear { flight.revive(app: app, reopen: section == .flight) }
-        .onDisappear { flight.close() }     // Disconnect, another drone: «Взлёт?» closes as «no», the page stops
+        .onAppear {
+            flight.revive(app: app, reopen: section == .flight)
+            flight.rcNow = Self.rcSource(app: app, records: records)
+        }
+        .onDisappear { flight.close(); records.stop() }     // Disconnect, another drone: «Взлёт?» closes as «no», the page stops
     }
 
     // MARK: - Sidebar
@@ -186,8 +220,11 @@ struct MainShell: View {
             // The app's own Stop for a flight program, always there, in every section: it does not
             // depend on the web page (hidden, busy, broken), and a program may be flying that this
             // window did not start (the app was restarted or connected again).
-            if !flight.stopNote.isEmpty {
-                Text(flight.stopNote).font(Theme.label).foregroundStyle(Theme.muted)
+            // 1.5.0: while the RC is operating the note says what the button does now (never over a
+            // message about a Stop or a takeoff).
+            let stopNote = RcControl.stopNoteNow(current: flight.stopNote, rc: rc, missionActive: flight.missionActive)
+            if !stopNote.isEmpty {
+                Text(stopNote).font(Theme.label).foregroundStyle(Theme.muted)
             }
             Button { Task { await flight.stopFlight(app: app) } } label: {
                 Text("STOP FLIGHT")

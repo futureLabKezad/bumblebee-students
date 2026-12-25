@@ -79,7 +79,9 @@ public static class KnownFleet
 public enum Liveness { Live, Unsure, Gone }
 
 /// <summary>A found row is re-probed (TCP :9090) every PeriodSeconds. One miss greys it,
-/// GoneAfter misses in a row remove it; a DNS-SD "removed" waits LostGraceSeconds.</summary>
+/// GoneAfter misses in a row remove it; a DNS-SD "removed" waits LostGraceSeconds. The drone the
+/// app is connected to is checked by its open rosbridge socket instead while that socket answers
+/// (NeedsProbe), as on the Mac.</summary>
 public static class LivenessRule
 {
     public const double PeriodSeconds = 10;
@@ -88,6 +90,25 @@ public static class LivenessRule
 
     public static Liveness Of(int misses) =>
         misses <= 0 ? Liveness.Live : misses < GoneAfter ? Liveness.Unsure : Liveness.Gone;
+
+    /// <summary>Whether a re-probe opens a TCP connection to the row at <paramref name="rowIp"/>.
+    /// <paramref name="connectedHost"/>: the address the app is connected to now (null when not
+    /// connected); <paramref name="linkUp"/>: its rosbridge socket answers now. That drone gets no
+    /// extra probe while its socket answers: the socket (ping every 2 s, dropped after 4 s without
+    /// an answer) already shows :9090 answers there, so the row counts as answered. Socket down,
+    /// another address, or not connected (also right after Disconnect): probed as before.</summary>
+    public static bool NeedsProbe(string rowIp, string? connectedHost, bool linkUp) =>
+        !linkUp || string.IsNullOrEmpty(connectedHost) || connectedHost != rowIp;
+
+    /// <summary>What the scanner is told about the app's own connection: null when the app is not
+    /// connected (every row is probed), else the drone's address and whether its rosbridge socket
+    /// answers now.</summary>
+    public static (string Host, bool Up)? LinkOf(bool connected, string droneHost, bool rosConnected) =>
+        connected ? (droneHost, rosConnected) : null;
+
+    /// <summary>The rows of one re-check that get a TCP probe; the others count as answered.</summary>
+    public static bool NeedsProbe(string rowIp, (string Host, bool Up)? link) =>
+        NeedsProbe(rowIp, link?.Host, link?.Up ?? false);
 }
 
 /// <summary>A subnet-scan host with TCP 9090 open is a drone only when the drone's REST API

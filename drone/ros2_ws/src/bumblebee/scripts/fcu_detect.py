@@ -27,6 +27,12 @@ MAVROS) has the port open. The last rate that worked is remembered and tried
 first, and is also the fallback when the flight controller is silent (off, or
 still booting), so a drone that worked once keeps working.
 
+On close it leaves the port raw at the rate it prints, set as MAVROS (boost
+asio + libmavconn) sets it, instead of putting back the settings it found
+(9600 after boot). MAVROS's open then changes no UART speed setting. On
+05.11.2026 the drone's PL011 UART kept sending at 9600 after MAVROS had set
+921600 (termios and the baud registers said 921600); a speed change cured it.
+
 Usage (start_bumblebee.sh): BB_FCU_URL=$(fcu_detect.py) -- always prints a URL.
 Exit status: 0 found, 3 no MAVLink heard (fallback printed), 2 not a serial URL
 or no device (configured URL printed).
@@ -192,11 +198,29 @@ class SerialListener:
                     pass
         return bytes(buf)
 
-    def close(self):
+    def close(self, leave_baud=None):
         try:
-            termios.tcsetattr(self.fd, termios.TCSANOW, self.orig)
+            termios.tcsetattr(self.fd, termios.TCSANOW, self.leave_attr(leave_baud))
         finally:
             os.close(self.fd)
+
+    def leave_attr(self, baud):
+        """Settings the port keeps after close: raw at baud, as MAVROS's boost-asio
+        open (cfmakeraw, IGNPAR, CREAD, CLOCAL) and libmavconn (8N1, no flow
+        control) leave it, so MAVROS's own tcsetattr calls change nothing the
+        serial driver acts on. No baud or an unknown rate: the settings found."""
+        speed = getattr(termios, 'B%d' % baud, None) if baud else None
+        if speed is None:
+            return self.orig
+        attr = termios.tcgetattr(self.fd)
+        attr[0] = termios.IGNPAR                               # iflag
+        attr[1] = 0                                            # oflag
+        attr[2] = termios.CS8 | termios.CREAD | termios.CLOCAL | (self.orig[2] & termios.HUPCL)
+        attr[3] = 0                                            # lflag
+        attr[4] = attr[5] = speed
+        attr[6][termios.VMIN] = 1
+        attr[6][termios.VTIME] = 0
+        return attr
 
 
 def candidates(first, *others):
@@ -258,10 +282,11 @@ def main(argv=None):
         log('cannot open %s (%s), using %s' % (dev, e, fallback))
         print(fallback)
         return 2
+    baud = None
     try:
         baud = detect(port.listen, candidates(cached_baud, conf_baud), a.window, a.rounds)
     finally:
-        port.close()
+        port.close(leave_baud=baud or cached_baud or conf_baud)   # the rate of the URL printed below
 
     if baud is None:
         log('no MAVLink on %s at any tested rate (flight controller off?), using %s'

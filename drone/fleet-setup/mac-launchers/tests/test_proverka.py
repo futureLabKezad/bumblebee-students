@@ -7,8 +7,9 @@
 Что проверяется:
   A - три вида ответа: «в норме» (оценено), «прочитано», плохие; коды не прячутся; общий итог и его код;
   B - 91f: оценка по sha drone.py, 7 местам, оверлею и службе (ожидаемое - из pg1f_drone/run_pg1f.py); подпись «сторож pg1e/pg1f»;
-  C - шаг узла выбирается по сторожу (94 или 94f), при неизвестном стороже не запускается;
-  D - 60 (bb_mission): три строки окна; якоря на тексты run_bb_mission.py;
+  C - шаг узла выбирается по сторожу (94, 94f, 94g, 94h или 94i), при неизвестном стороже не запускается;
+  D - 60 (bb_mission): три строки окна; якоря на тексты run_bb_mission.py; 15.12: два пакета (0.3.0, 0.3.1) по порядку -
+      к 0.3.1 только после «СТОИТ ДРУГОЕ или не всё» у 0.3.0;
   E - правило «ТОЛЬКО ЧТЕНИЕ» (is_read_only) и все 26 окон настоящего набора;
   F - строки в итоге: порядок, «и ещё N строк», очистка знаков, длина;
   G - зависания: зависшее окно, внук держит вывод, кнопку прерывают сигналом;
@@ -37,6 +38,8 @@ pf = rp.pf
 PG1E = 'dab1b608c81607f295b8363cb85b35b80e13aa1251bfe55bec2d00fd85a445b9'
 PG1F = 'cead4e98c9dd2b8d92a58a23a71c90a64f819d201e62951e0289a8d4d871ddcd'
 PG1G = '6972e3c110fd3c82a2fe943f1c5cc3ff737f31e7ef15268305932e829463ea11'      # 05.12
+PG1H = 'ebf1106831a3c5a4389c564278499b0bcb29e11c735d6bf7fd43a98855306608'      # 15.12 (= drone_pkg_pg1h_e6b1_20261215/SHA256SUMS.txt)
+PG1I = 'edc2c854693e397ced47e8a09f73d1269c0a883e3abe45a831a4da7692c8a88f'      # 17.12 (= drone_pkg_pg1i_e6b1_20261217/README.md, ред. 2)
 FOREIGN = '61e9bd87ac45859f9997067218f4797907774b20685901e78d916e5a9e490738'      # drone.py floor_hold без сторожа
 DR_REL = 'ros2_ws/src/bumblebee/examples/drone.py'
 RO = 'echo "ТОЛЬКО ЧТЕНИЕ, подставное окно"'
@@ -80,6 +83,7 @@ class Kit:
         os.makedirs(self.out)
         self.items = []
         self.node = {}
+        self.bbm = []
         self.said = []
         self.n = 0
 
@@ -108,12 +112,20 @@ class Kit:
 
     def add_node(self):
         """Шаг узла: два окна (94 для pg1e, 94f для pg1f), каждое оставляет свою метку."""
-        for g, num in (('pg1e', '94'), ('pg1f', '94f'), ('pg1g', '94g')):
+        for g, num in (('pg1e', '94'), ('pg1f', '94f'), ('pg1g', '94g'), ('pg1h', '94h'), ('pg1i', '94i')):
             self.node[g] = (num, self.window(num, RO, 'touch "%s"; echo "ИТОГ: узел %s"; exit 0' % (self.mark(num), num)))
         self.items.append(('94', 'узел', '', 'node'))
 
+    def add_bbm(self, *bodies):
+        """15.12: шаг 60 по списку пакетов: окно на каждую версию (0.3.0, 0.3.1, ...), каждое оставляет метку bbm<i>."""
+        vers = ['0.3.0', '0.3.1', '0.3.2']
+        for i, body in enumerate(bodies):
+            rel = self.window('60v%d' % i, RO, 'touch "%s"\n%s' % (self.mark('bbm%d' % i), body))
+            self.bbm.append((vers[i], rel))
+        self.items.append(('60', 'сервер заданий', '', 'bbm'))
+
     def run(self, timeout_s=30, drain_s=5):
-        return rp.run_items(self.td, self.items, self.out, self.said.append, timeout_s, node=self.node, drain_s=drain_s)
+        return rp.run_items(self.td, self.items, self.out, self.said.append, timeout_s, node=self.node, drain_s=drain_s, bbm=self.bbm)
 
 
 def rd(p):
@@ -273,7 +285,9 @@ class B_Guard(unittest.TestCase):
             t = rp.guard_table()
         except ValueError as e:
             self.fail('таблица не принята: ' + str(e))
-        self.assertEqual((t['pg1e'], t['pg1f'], t['pg1g']), (PG1E, PG1F, PG1G))
+        self.assertEqual((t['pg1e'], t['pg1f'], t['pg1g'], t['pg1h']), (PG1E, PG1F, PG1G, PG1H))
+        self.assertEqual((rp.pgh.SHA['drone_old'], rp.pgh.SHA['drone_new']), (PG1G, PG1H))      # pg1h ставится поверх pg1g
+        self.assertEqual((t['pg1i'], rp.pgi.SHA['drone_old'], rp.pgi.SHA['drone_new']), (PG1I, PG1G, PG1I))      # 17.12: pg1i тоже поверх pg1g (pg1h не ставился)
         self.assertEqual((t['pg1e'], t['pg1f']), (pf.SHA['drone_old'], pf.SHA['drone_new']))
         self.assertEqual(t['dr_rel'], DR_REL)
         self.assertEqual(t['ctx'], [tuple(c) for c in pf.CTX])
@@ -301,14 +315,50 @@ class B_Guard(unittest.TestCase):
                 self.assertRaises(ValueError, rp.guard_table)
             finally:
                 rp.pgg.SHA = kg
+            kh = rp.pgh.SHA
+            try:
+                rp.pgh.SHA = dict(kh, drone_old=PG1F)      # 15.12: pg1h ставится только поверх pg1g
+                self.assertRaises(ValueError, rp.guard_table)
+                rp.pgh.SHA = dict(kh, drone_new=PG1G)      # pg1h не может совпасть с прежним сторожем
+                self.assertRaises(ValueError, rp.guard_table)
+                rp.pgh.SHA = dict(kh, drone_new='ebf11068')
+                self.assertRaises(ValueError, rp.guard_table)
+            finally:
+                rp.pgh.SHA = kh
+            ki = rp.pgi.SHA
+            try:
+                rp.pgi.SHA = dict(ki, drone_old=PG1H)      # 17.12: pg1i ставится только поверх pg1g
+                self.assertRaises(ValueError, rp.guard_table)
+                rp.pgi.SHA = dict(ki, drone_new=PG1H)      # pg1i не может совпасть с прежним сторожем
+                self.assertRaises(ValueError, rp.guard_table)
+                rp.pgi.SHA = dict(ki, drone_new='edc2c854')
+                self.assertRaises(ValueError, rp.guard_table)
+            finally:
+                rp.pgi.SHA = ki
         finally:
             pf.CTX, pf.SHA = keep
         self.assertEqual(rp.judge_guard(guard_out(PG1F))[:2], (True, 'pg1f'))
 
+    def test_led_idle_notify_manager_is_accepted(self):
+        """05.12: место nm (notify_manager.py) годится и как в проекте, и как led_idle; любое другое - не так"""
+        NEW = 'fcdbff2e0ae04796cbc0592a6e85ed068c1ae07ba3a9111bb3b9196c6777d5a3'
+        self.assertEqual(rp.judge_guard(guard_out(PG1G, over={'nm': NEW})), (True, 'pg1g', []))
+        ok, g, why = rp.judge_guard(guard_out(PG1G, over={'nm': PG1F}))
+        self.assertEqual((ok, g), (False, 'pg1g'))
+        self.assertTrue(any('notify_manager.py' in w for w in why), why)
+        ok, g, why = rp.judge_guard(guard_out(PG1G, over={'wm': NEW}))      # led_idle только на месте nm
+        self.assertFalse(ok)
+
     def test_good_pg1e_and_pg1f(self):
         self.assertEqual(rp.judge_guard(guard_out(PG1E)), (True, 'pg1e', []))
         self.assertEqual(rp.judge_guard(guard_out(PG1F)), (True, 'pg1f', []))
-        for dr, name in ((PG1E, 'pg1e'), (PG1F, 'pg1f')):
+        self.assertEqual(rp.judge_guard(guard_out(PG1G)), (True, 'pg1g', []))
+        self.assertEqual(rp.judge_guard(guard_out(PG1H)), (True, 'pg1h', []))
+        NEW = 'fcdbff2e0ae04796cbc0592a6e85ed068c1ae07ba3a9111bb3b9196c6777d5a3'      # pg1h стоит вместе с led_idle
+        self.assertEqual(rp.judge_guard(guard_out(PG1H, over={'nm': NEW})), (True, 'pg1h', []))
+        self.assertEqual(rp.judge_guard(guard_out(PG1I)), (True, 'pg1i', []))
+        self.assertEqual(rp.judge_guard(guard_out(PG1I, over={'nm': NEW})), (True, 'pg1i', []))
+        for dr, name in ((PG1E, 'pg1e'), (PG1F, 'pg1f'), (PG1G, 'pg1g'), (PG1H, 'pg1h'), (PG1I, 'pg1i')):
             k = Kit()
             k.add('91f', k.text(guard_out(dr)), 'guard')
             rows = k.run()
@@ -318,12 +368,12 @@ class B_Guard(unittest.TestCase):
         for dr in (FOREIGN, '1' * 64, 'MISSING', 'SYMLINK'):
             ok, guard, why = rp.judge_guard(guard_out(dr))
             self.assertEqual((ok, guard), (False, None), dr)
-            self.assertEqual(why, ['drone.py не pg1e, не pg1f и не pg1g: на дроне ' + dr])
+            self.assertEqual(why, ['drone.py не pg1e, не pg1f, не pg1g, не pg1h и не pg1i: на дроне ' + dr])
         k = Kit()
         k.add('91f', k.text(guard_out(FOREIGN)), 'guard')
         rows = k.run()
         self.assertEqual((rows[0].state, rows[0].verdict), ('bad', 'НЕ ТАК (сторож не опознан)'))
-        self.assertEqual(rows[0].lines[0], 'НЕ ТАК: drone.py не pg1e, не pg1f и не pg1g: на дроне ' + FOREIGN)
+        self.assertEqual(rows[0].lines[0], 'НЕ ТАК: drone.py не pg1e, не pg1f, не pg1g, не pg1h и не pg1i: на дроне ' + FOREIGN)
         self.assertEqual(final(rows)[0], 5)
 
     def test_each_of_7_places_is_checked(self):
@@ -394,11 +444,12 @@ class C_Node(unittest.TestCase):
         return k, k.run()
 
     def test_pg1e_runs_94_and_pg1f_runs_94f(self):
-        for dr, num, other in ((PG1E, '94', '94f'), (PG1F, '94f', '94g'), (PG1G, '94g', '94f')):
+        for dr, num, other in ((PG1E, '94', '94f'), (PG1F, '94f', '94g'), (PG1G, '94g', '94h'), (PG1H, '94h', '94i'), (PG1I, '94i', '94h')):
             k, rows = self.run_with(guard_out(dr))
             self.assertEqual((rows[1].num, rows[1].state, rows[1].verdict), (num, 'norm', 'в норме'))
             self.assertTrue(os.path.exists(k.mark(num)))
             self.assertFalse(os.path.exists(k.mark(other)))
+            self.assertEqual([n for n in ('94', '94f', '94g', '94h', '94i') if n != num and os.path.exists(k.mark(n))], [])      # 17.12: ни одно другое окно узла
             self.assertIn('ИТОГ: узел ' + num, rows[1].lines)
             self.assertEqual(final(rows)[0], 0)
 
@@ -410,7 +461,7 @@ class C_Node(unittest.TestCase):
             k, rows = self.run_with(text, body)
             body = body or text
             self.assertEqual((rows[1].state, rows[1].verdict), ('bad', 'НЕ ЗАПУЩЕН: неизвестно, какой сторож стоит'), body)
-            self.assertFalse(os.path.exists(k.mark('94')) or os.path.exists(k.mark('94f')), body)
+            self.assertFalse(any(os.path.exists(k.mark(n)) for n in ('94', '94f', '94g', '94h', '94i')), body)
             code, t = final(rows)
             self.assertEqual(code, 5)
             self.assertIn('✗ 94 узел: НЕ ЗАПУЩЕН: неизвестно, какой сторож стоит', t)
@@ -434,18 +485,28 @@ class C_Node(unittest.TestCase):
     def test_real_plan(self):
         self.assertEqual(rp.NODE, {'pg1e': ('94', 'pg1_drone/94_sostoyanie_uzla_pg1_e6b1.command'),
                                    'pg1f': ('94f', 'pg1f_drone/94f_sostoyanie_uzla_pg1f_e6b1.command'),
-                                   'pg1g': ('94g', 'pg1g_drone/94g_sostoyanie_uzla_pg1g_e6b1.command')})
+                                   'pg1g': ('94g', 'pg1g_drone/94g_sostoyanie_uzla_pg1g_e6b1.command'),
+                                   'pg1h': ('94h', 'pg1h_drone/94h_sostoyanie_uzla_pg1h_e6b1.command'),
+                                   'pg1i': ('94i', 'pg1i_drone/94i_sostoyanie_uzla_pg1i_e6b1.command')})
         self.assertEqual([(i[0], i[3]) for i in rp.ITEMS], [('83', 'code'), ('91f', 'guard'), ('94', 'node'), ('90', 'read'), ('95', 'read'), ('60', 'bbm')])
         self.assertEqual([i[2] for i in rp.ITEMS], ['hb4/83_proverka_hb4_e6b1.command', 'pg1f_drone/91f_sverka_pg1f_e6b1.command', '',
-                                                    'pg1_chtenie/90_chastoty_e6b1.command', 'diag_floor/95_chastota_floor_e6b1.command',
-                                                    'bb_mission/60_sverka_bb_mission_e6b1.command'])
+                                                    'pg1_chtenie/90_chastoty_e6b1.command', 'diag_floor/95_chastota_floor_e6b1.command', ''])
+        self.assertEqual(rp.BBM, [('0.3.0', 'bb_mission/60_sverka_bb_mission_e6b1.command'),
+                                  ('0.3.1', 'bb_mission_031/60_sverka_bb_mission_031_e6b1.command')])
         # окно 94 ждёт pg1e, окно 94f ждёт pg1f - по их собственным программам
         self.assertIn("bad.append('drone.py не pg1f (на дроне: '", rd(os.path.join(ROOT, 'pg1f_drone', 'run_pg1f.py')))
         self.assertIn("bad.append('drone.py не pg1e (сторож)')", rd(os.path.join(ROOT, 'pg1_drone', 'run_pg1.py')))
         self.assertIn("bad.append('drone.py не pg1g (на дроне: '", rd(os.path.join(ROOT, 'pg1g_drone', 'run_pg1g.py')))
+        self.assertIn("bad.append('drone.py не pg1h (на дроне: '", rd(os.path.join(ROOT, 'pg1h_drone', 'run_pg1h.py')))
+        self.assertIn("bad.append('drone.py не pg1i (на дроне: '", rd(os.path.join(ROOT, 'pg1i_drone', 'run_pg1i.py')))
         for g, (num, rel) in rp.NODE.items():
             body = rd(os.path.join(ROOT, rel))
-            self.assertRegex(body, r'(?m)^/usr/bin/python3 -I run_pg1%s\.py node$' % {'pg1e': '', 'pg1f': 'f', 'pg1g': 'g'}[g])
+            self.assertRegex(body, r'(?m)^/usr/bin/python3 -I run_pg1%s\.py node$' % {'pg1e': '', 'pg1f': 'f', 'pg1g': 'g', 'pg1h': 'h', 'pg1i': 'i'}[g])
+        for ver, rel in rp.BBM:      # окно 60 каждой версии зовёт свой run_bb_mission.py в режиме check, и его пакет - этой версии
+            body = rd(os.path.join(ROOT, rel))
+            self.assertRegex(body, r'(?m)^/usr/bin/python3 -I run_bb_mission\.py check$', rel)
+            self.assertIn('сервер заданий bb_mission ' + ver + ' ', body.split('\n')[1], rel)
+            self.assertIn("PKG_NAME = 'drone_pkg_bb_mission_%s_" % ver.replace('.', ''), rd(os.path.join(ROOT, os.path.dirname(rel), 'run_bb_mission.py')), rel)
 
 
 class D_Bbm(unittest.TestCase):
@@ -505,6 +566,98 @@ class D_Bbm(unittest.TestCase):
         self.assertIn('echo "BBM_FILES same=$same have=$have total=$total files_in_opt=$extra"', sh)
         self.assertIn('echo "BBM_UNIT $u active=$(systemctl is-active "$u" 2> /dev/null) enabled=$(systemctl is-enabled "$u" 2> /dev/null)"', sh)
         self.assertIn('echo "BBM_ARMED $a"', sh)
+
+
+class D2_BbmVersions(unittest.TestCase):
+    """15.12: шаг 60 по списку пакетов (0.3.0, потом 0.3.1). К следующему - только после «СТОИТ ДРУГОЕ или не всё»; в итоге названо, что стоит."""
+    OTHER = ('  Сервер заданий на дроне: СТОИТ ДРУГОЕ или не всё (строки BBM_FILE в журнале).  Файлы: same=18 have=21 total=21 files_in_opt=18\n'
+             '  Службы: active=active enabled=enabled | дверь песочницы: active=active enabled=enabled\n'
+             '  Дрон: взведён=false; система: os=24.04\n')
+    NOT = '  Сервер заданий на дроне: НЕ СТОИТ.  Файлы: same=0 have=0 total=21 files_in_opt=0\n'
+
+    def go(self, *bodies):
+        k = Kit()
+        k.add_bbm(*[(k.text(b[0]) + '\nexit %d' % b[1]) if isinstance(b, tuple) else b for b in bodies])
+        rows = k.run()
+        self.assertEqual(len(rows), 1)
+        return k, rows[0], [os.path.exists(k.mark('bbm%d' % i)) for i in range(len(bodies))]
+
+    def test_old_package_same_new_is_not_run(self):
+        k, r, ran = self.go((BBM_REAL, 0), (BBM_REAL, 0))
+        self.assertEqual((r.num, r.state, r.verdict, r.lines), ('60', 'norm', 'в норме (стоит bb_mission 0.3.0)', []))
+        self.assertEqual(ran, [True, False])
+        self.assertEqual(final([r])[0], 0)
+
+    def test_other_then_new_package_same(self):
+        k, r, ran = self.go((self.OTHER, 0), (BBM_REAL, 0))
+        self.assertEqual((r.num, r.state, r.verdict), ('60', 'norm', 'в норме (стоит bb_mission 0.3.1)'))
+        self.assertEqual(r.lines, ['К СВЕДЕНИЮ: с пакетом bb_mission 0.3.0 не совпало (на дроне СТОИТ ДРУГОЕ или не всё) - сверяю со следующим'])
+        self.assertEqual(ran, [True, True])
+        self.assertEqual(sorted(os.listdir(k.out)), ['60_60v0_okno.command.txt', '60_60v1_okno.command.txt'])      # оба вывода сохранены
+        self.assertEqual(final([r])[0], 0)
+
+    def test_new_package_same_but_new_state_bad(self):
+        bad = BBM_REAL.replace('взведён=false', 'взведён=true')
+        k, r, ran = self.go((self.OTHER, 0), (bad, 0))
+        self.assertEqual((r.state, r.verdict), ('bad', 'НЕ ТАК (сверка с bb_mission 0.3.1)'))
+        self.assertIn('НЕ ТАК: взведён=true (ждали false)', r.lines)
+        self.assertEqual(final([r])[0], 5)
+
+    def test_other_for_both_is_bad(self):
+        k, r, ran = self.go((self.OTHER, 0), (self.OTHER, 0))
+        self.assertEqual((r.state, r.verdict), ('bad', 'НЕ ТАК (сверка с bb_mission 0.3.1)'))
+        self.assertEqual(r.lines[0], 'К СВЕДЕНИЮ: с пакетом bb_mission 0.3.0 не совпало (на дроне СТОИТ ДРУГОЕ или не всё) - сверяю со следующим')
+        self.assertTrue(any(l.startswith('НЕ ТАК: сервер заданий: СТОИТ ДРУГОЕ') for l in r.lines), r.lines)
+        self.assertEqual(final([r])[0], 5)
+
+    def test_new_window_refuses(self):
+        k, r, ran = self.go((self.OTHER, 0), ('  СТОП: нет файла bb_mission_031/gates/BB_MISSION_PACKAGE.txt\n', 4))
+        self.assertEqual((r.state, r.verdict), ('bad', 'ОТКАЗ, не прочитано (сверка с bb_mission 0.3.1)'))
+        self.assertEqual(final([r])[0], 5)
+
+    def test_no_next_window_unless_other(self):
+        """«не стоит», отказ, «не так», нет ответа, две строки сервера - к 0.3.1 не переходим"""
+        cases = [((self.NOT, 0), 'НЕ ТАК (сверка с bb_mission 0.3.0)'),
+                 ((self.OTHER, 4), 'ОТКАЗ, не прочитано (сверка с bb_mission 0.3.0)'),
+                 ((self.OTHER, 5), 'НЕ ТАК (сверка с bb_mission 0.3.0)'),
+                 ((self.OTHER, 3), 'ОШИБКА, код 3 (сверка с bb_mission 0.3.0)'),
+                 ((self.OTHER + self.OTHER, 0), 'НЕ ТАК (сверка с bb_mission 0.3.0)'),
+                 ((self.OTHER.replace('СТОИТ ДРУГОЕ или не всё ', 'СТОИТ ДРУГОЕ или не всёё '), 0), 'НЕ ТАК (сверка с bb_mission 0.3.0)'),
+                 (('  Сверка не дошла до конца (код ssh 255). Подробности в журнале.\n', 4), 'ОТКАЗ, не прочитано (сверка с bb_mission 0.3.0)')]
+        for first, verdict in cases:
+            k, r, ran = self.go(first, (BBM_REAL, 0))
+            self.assertEqual((r.state, r.verdict), ('bad', verdict), first)
+            self.assertEqual(ran, [True, False], first)
+            self.assertFalse(any(l.startswith('К СВЕДЕНИЮ: с пакетом') for l in r.lines), first)
+
+    def test_last_package_other_is_final(self):
+        k, r, ran = self.go((self.OTHER, 0))
+        self.assertEqual((r.state, r.verdict), ('bad', 'НЕ ТАК (сверка с bb_mission 0.3.0)'))
+        self.assertEqual(ran, [True])
+
+    def test_refused_or_missing_window_in_the_list(self):
+        k = Kit()
+        k.add_bbm('exit 0')
+        k.bbm.insert(0, ('0.3.0', 'd60/net.command'))
+        rows = k.run()
+        self.assertEqual((rows[0].state, rows[0].verdict), ('bad', 'НЕТ ФАЙЛА d60/net.command (сверка с bb_mission 0.3.0)'))
+        self.assertFalse(os.path.exists(k.mark('bbm0')))
+        k = Kit()
+        k.add_bbm(k.text(self.OTHER))
+        k.bbm.append(('0.3.1', k.window('60ch', CH, 'touch "%s"' % k.mark('ch'))))
+        rows = k.run()
+        self.assertEqual((rows[0].state, rows[0].verdict), ('bad', 'НЕ ЗАПУЩЕН: окно не проходит правило «ТОЛЬКО ЧТЕНИЕ» (сверка с bb_mission 0.3.1)'))
+        self.assertFalse(os.path.exists(k.mark('ch')))
+
+    def test_anchors_in_both_run_bb_mission(self):
+        """«СТОИТ ДРУГОЕ или не всё» - текст STATE_TEXT обеих версий; строка сервера печатается так же"""
+        for ver, rel in rp.BBM:
+            src = rd(os.path.join(ROOT, os.path.dirname(rel), 'run_bb_mission.py'))
+            self.assertEqual(src.count("'installed_other_or_partial': '" + rp.BBM_OTHER + " (строки BBM_FILE в журнале)'"), 1, rel)
+            self.assertEqual(src.count("'installed_same': 'СТОИТ, все файлы равны пакету'"), 1, rel)
+            self.assertEqual(src.count("say('  Сервер заданий на дроне: ' + STATE_TEXT[r['State']] + '.  Файлы: ' + bbm_line(raw, 'BBM_FILES'))"), 1, rel)
+            self.assertEqual(src.count("say('  Дрон: взведён=' + bbm_line(raw, 'BBM_ARMED') + '; система: ' + bbm_line(raw, 'BBM_SYS'))"), 1, rel)
+            self.assertRegex(src, r"(?m)^        verdict\('CHECK ' \+ r\['State'\]\)\n        say\('Готово \(файлы и службы дрона не менялись\)\. Журнал: ' \+ log\.path\)\n        return 0$")
 
 
 class E_ReadOnlyRule(unittest.TestCase):
@@ -582,14 +735,14 @@ class E_ReadOnlyRule(unittest.TestCase):
         self.assertFalse(os.path.exists(mark))
 
     def test_real_kit_marks(self):
-        """Настоящие окна набора (26): все, что может запустить кнопка, и остальные «ТОЛЬКО ЧТЕНИЕ» правило проходят;
-        каждое окно «МЕНЯЕТ ДРОН» (12, в том числе 92f и 93f) - нет. Окна только читаются."""
-        runs = [i[2] for i in rp.ITEMS if i[2]] + [v[1] for v in rp.NODE.values()]
-        self.assertEqual(len(runs), 8)      # 83, 91f, 90, 95, 60 + окна узла 94, 94f, 94g
+        """Настоящие окна набора (45): все, что может запустить кнопка, и остальные «ТОЛЬКО ЧТЕНИЕ» правило проходят;
+        каждое окно «МЕНЯЕТ ДРОН» (22, в том числе 92h, 93h, 92i, 93i и 61, 62 пакета 0.3.1) - нет. Окна только читаются."""
+        runs = [i[2] for i in rp.ITEMS if i[2]] + [v[1] for v in rp.NODE.values()] + [v[1] for v in rp.BBM]
+        self.assertEqual(len(runs), 11)      # 83, 91f, 90, 95 + окна узла 94, 94f, 94g, 94h, 94i + 60 (0.3.0, 0.3.1)
         for rel in runs:
             self.assertTrue(rp.is_read_only(os.path.join(ROOT, rel)), rel)
         allw = sorted(glob.glob(os.path.join(ROOT, '*.command')) + glob.glob(os.path.join(ROOT, '*', '*.command')))
-        self.assertEqual(len(allw), 31)      # + pg1g_drone/91g-94g и diag_watchdog/97 (05.12)
+        self.assertEqual(len(allw), 45)      # + pg1g_drone/91g-94g, diag_watchdog/97 и led_drone/91l-93l (05.12); + bb_mission_031/60-62, pg1h_drone/91h-94h (15.12); + pg1i_drone/91i-94i (17.12)
         change, read = [], []
         for p in allw:
             l2 = rd(p).split('\n')[1]
@@ -600,11 +753,15 @@ class E_ReadOnlyRule(unittest.TestCase):
                 self.assertTrue(l2.startswith('echo "ТОЛЬКО ЧТЕНИЕ'), p)
                 read.append(os.path.relpath(p, ROOT))
                 self.assertTrue(rp.is_read_only(p), p)
-        self.assertEqual(len(change), 14)
-        self.assertEqual(len(read), 17)
+        self.assertEqual(len(change), 22)
+        self.assertEqual(len(read), 23)
         for rel in ('hb4/81_ustanovka_hb4_e6b1.command', 'hb4/82_otkat_hb4_e6b1.command', 'pg1_drone/92_ustanovka_pg1_e6b1.command',
                     'pg1_drone/93_otkat_pg1_e6b1.command', 'pg1f_drone/92f_ustanovka_pg1f_e6b1.command', 'pg1f_drone/93f_otkat_pg1f_e6b1.command',
                     'pg1g_drone/92g_ustanovka_pg1g_e6b1.command', 'pg1g_drone/93g_otkat_pg1g_e6b1.command',
+                    'led_drone/92l_ustanovka_led_e6b1.command', 'led_drone/93l_otkat_led_e6b1.command',
+                    'pg1h_drone/92h_ustanovka_pg1h_e6b1.command', 'pg1h_drone/93h_otkat_pg1h_e6b1.command',
+                    'pg1i_drone/92i_ustanovka_pg1i_e6b1.command', 'pg1i_drone/93i_otkat_pg1i_e6b1.command',
+                    'bb_mission_031/61_ustanovka_bb_mission_031_e6b1.command', 'bb_mission_031/62_otkat_bb_mission_031_e6b1.command',
                     'bb_mission/61_ustanovka_bb_mission_e6b1.command', 'bb_mission/62_otkat_bb_mission_e6b1.command', '00_klyuch_maka_e6b1.command',
                     '00b_otmena_klyucha_maka_e6b1.command', '01_STOP_sluzhba_bumblebee_e6b1.command', '02_START_sluzhba_bumblebee_e6b1.command'):
             self.assertIn(rel, change)
@@ -841,7 +998,7 @@ class H_MainAndWindow(unittest.TestCase):
         sys.stdout = W()
         try:
             try:
-                code = rp.main([], kit_root=k.td, items=k.items, node=k.node, timeout_s=30)
+                code = rp.main([], kit_root=k.td, items=k.items, node=k.node, timeout_s=30, bbm=k.bbm)
             except SystemExit as e:
                 code = e.code
         finally:
@@ -874,6 +1031,15 @@ class H_MainAndWindow(unittest.TestCase):
         self.assertEqual(code, 5, said)
         self.assertIn('ИТОГ ПРОВЕРКИ ДРОНА: НЕ ВСЁ В НОРМЕ - 91f, 94 (2). Оценено и в норме: 83 (1). Только прочитано, без оценки: 90 (1).', said)
         self.assertTrue(log.rstrip('\n').endswith('# VERDICT NOT_OK 91f,94 judged_ok=83 read_only=90'))
+        k = Kit()      # 15.12: pg1h и сервер заданий 0.3.1 (0.3.0 сказал «СТОИТ ДРУГОЕ»)
+        k.add('91f', k.text(guard_out(PG1H)), 'guard')
+        k.add_node()
+        k.add_bbm(k.text(D2_BbmVersions.OTHER), k.text(BBM_REAL))
+        code, said, log, d = self.call_main(k)
+        self.assertEqual(code, 0, said)
+        self.assertIn('✓ 60 сервер заданий: в норме (стоит bb_mission 0.3.1)', said)
+        self.assertIn('ИТОГ ПРОВЕРКИ ДРОНА: ВСЁ В НОРМЕ. Оценено и в норме: 91f, 94h, 60 (3).', said)
+        self.assertTrue(log.rstrip('\n').endswith('# VERDICT ALL_OK judged_ok=91f,94h,60 read_only='))
 
     def test_window_99(self):
         p = os.path.join(ROOT, 'proverka', '99_PROVERKA_DRONA_e6b1.command')
@@ -881,7 +1047,10 @@ class H_MainAndWindow(unittest.TestCase):
         self.assertTrue(rp.is_read_only(p))
         self.assertTrue(os.access(p, os.X_OK))
         self.assertEqual(subprocess.run(['/bin/zsh', '-n', p]).returncode, 0)   # только разбор текста, окно не выполняется
-        self.assertIn('83, 91f, 94, 94f или 94g (по тому, какой сторож стоит: pg1e, pg1f или pg1g), 90, 95, 60', lines[1])
+        self.assertIn('83, 91f, 94, 94f, 94g, 94h или 94i (по тому, какой сторож стоит: pg1e, pg1f, pg1g, pg1h или pg1i), 90, 95, 60 (сервер заданий: '
+                      'сначала сверка с пакетом 0.3.0, если на дроне стоит другое - с 0.3.1;', lines[1])
+        for f in ('../pg1f_drone/run_pg1f.py', '../pg1g_drone/run_pg1g.py', '../pg1h_drone/run_pg1h.py', '../pg1i_drone/run_pg1i.py', '../led_drone/run_led.py'):
+            self.assertRegex(lines[8], r'^for f in .* ' + re.escape(f) + r'[ ;]')
         self.assertIn('«в норме» (шаг оценён), «прочитано» (цифры без оценки)', lines[1])
         self.assertNotRegex(lines[1], r'\b91,|\b91 ')
         self.assertIn('../pg1f_drone/run_pg1f.py', lines[8])

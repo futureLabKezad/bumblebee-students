@@ -17,7 +17,7 @@ else
     HN=$(hostname)
     MC=$(cat /sys/class/net/wlan0/address 2>/dev/null)
 fi
-[ "$HN" = bumblebee-e6b1 ] && [ "$MC" = 2c:cf:67:d7:e6:b1 ] || { echo "BBM_STOP wrong_host name=$HN"; exit 4; }
+[ "$HN" = bumblebee-e6b1 ] && [ "$MC" = 02:00:00:00:e6:b1 ] || { echo "BBM_STOP wrong_host name=$HN"; exit 4; }
 case "$STAMP" in
     [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]) ;;
     *) echo "BBM_STOP bad_stamp"; exit 4 ;;

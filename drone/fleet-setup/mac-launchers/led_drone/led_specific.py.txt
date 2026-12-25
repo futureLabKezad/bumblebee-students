@@ -1,0 +1,182 @@
+[
+# (файл результата, первая строка, последняя строка, начало первой строки в исходнике pg1g_drone, новый текст вместо строк first..last).
+# Номера строк - исходника (sha256 закреплён в make_led_step.py); правки одного файла применяются снизу вверх.
+# ---------------- run_pg1g.py -> run_led.py ----------------
+('led_drone/run_led.py', 2, 9, '# run_pg1g.py (Claude, 05.12.2026',
+ "# run_led.py (Claude, 05.12.2026) - шаг led_drone пускачей Мака: служба светодиодов notify_manager.py 38f2799d (как в проекте) -> fcdbff2e (led_idle:\n"
+ "# в покое 4 постоянные ленты пишутся раз в 5 с, а не 20 раз в секунду). СОБРАН из run-файла шага pg1g сборщиком make_led_step.py (все отличия - список\n"
+ "# правок led_specific.py.txt): руками не править. Те же сборка скрипта Pi, проверка имени дрона, резерв, замена и вердикты. Только третий дрон bumblebee-e6b1.\n"
+ "# Claude сам запускает только 91l (ТОЛЬКО ЧТЕНИЕ).\n"
+ "# check   (91l): что стоит сейчас - notify_manager.py (38f2799d / fcdbff2e), drone.py (должен быть pg1g), 5 мест floor_hold, wifi_manager.py, оверлей, службы, стек, резервы.\n"
+ "# install (92l): ОДНА замена notify_manager.py 38f2799d -> fcdbff2e. Нужен gates/LED_E6B1_APPROVED.txt (пишет чат 1). После - ПЕРЕЗАГРУЗКА дрона.\n"
+ "# rollback(93l): notify_manager.py -> 38f2799d из резерва led_guard_<метка>; текущий - в ~/bb_backup/led_guard_rollback_<метка>. Ничего не удаляет. После - ПЕРЕЗАГРУЗКА.\n"
+ "# Коды: 0 сделано и сверено (check: прочитано); 3 уже стоит; 4 отказ до изменений; 6 изменения начаты/итог неизвестен (СТОП).\n"),
+('led_drone/run_led.py', 21, 21, "    'drone_old': 'cead4e98",
+ "    'nm_old': '" + NM_OLD + "', 'nm_new': '" + NM_NEW + "',      # notify_manager.py: как в проекте -> led_idle\n"
+ "    'drone_pg1g': '" + PG1G + "', 'drone_pg1f': '" + PG1F + "',      # drone.py: на дроне должен стоять pg1g\n"),
+('led_drone/run_led.py', 26, 26, '    # С1 (проверка',
+ "    # файлы служб проекта (notify_manager.py до замены, wifi_manager.py - не меняется)\n"),
+('led_drone/run_led.py', 29, 29, "ROWS = [['dr',",
+ "ROWS = [['nm', 'ros2_ws/src/bumblebee/scripts/notify_manager.py', SHA['nm_old'], SHA['nm_new'], 'nm', '-']]\n"),
+('led_drone/run_led.py', 36, 37, "CTX_SVC = [['nm',",
+ "CTX_SVC = [['dr', 'ros2_ws/src/bumblebee/examples/drone.py', SHA['drone_pg1g']],      # drone.py pg1g и wifi_manager.py - НЕ меняются, но должны быть ровно такими\n"
+ "           ['wm', 'ros2_ws/src/bumblebee/scripts/wifi_manager.py', SHA['wifi_mgr']]]\n"),
+('led_drone/run_led.py', 39, 41, "PKG_FILES = [('drone',",
+ "PKG_FILES = [('nm', 'files/notify_manager.py', SHA['nm_new'])]\n"
+ "TEMPLATES = {'check': 'pi/pg1g_check.sh', 'install': 'pi/pg1g_install.sh', 'rollback': 'pi/pg1g_rollback.sh'}      # окна узла (94) у этого шага нет\n"
+ "NAMES = {SHA['nm_new']: 'notify_manager.py led_idle (fcdbff2e)', SHA['drone_pg1g']: 'drone.py pg1g (6972e3c1)', SHA['drone_pg1f']: 'drone.py pg1f (cead4e98)',\n"
+ "         SHA['drone_fh']: 'drone.py floor_hold, без сторожа (61e9bd87)',\n"),
+('led_drone/run_led.py', 82, 82, "        log.fail('нет разрешения gates/PG1G_E6B1_APPROVED.txt.",
+ "        log.fail('нет разрешения gates/PG1G_E6B1_APPROVED.txt. Его пишет чат 1 только после «да» владельца на установку led_idle на ' + ctx.name + '. Ничего не сделано.', 4)\n"),
+('led_drone/run_led.py', 93, 108, "    if g.get('DRONE_PY_OLD_SHA256')",
+ "    if g.get('NM_OLD_SHA256') != SHA['nm_old']:\n"
+ "        why.append('NM_OLD_SHA256 не ' + SHA['nm_old'])\n"
+ "    if g.get('NM_SHA256') != SHA['nm_new']:\n"
+ "        why.append('NM_SHA256 не ' + SHA['nm_new'])\n"
+ "    if g.get('DRONE_PY_SHA256') != SHA['drone_pg1g']:\n"
+ "        why.append('DRONE_PY_SHA256 не ' + SHA['drone_pg1g'] + ' (led_idle ставится при drone.py pg1g)')\n"),
+('led_drone/run_led.py', 117, 118, "    log.say('Разрешение: '",
+ "    log.say('Разрешение: ' + g.get('ДАТА', '') + '; дрон ' + g['HOST'] + '; проверка: ' + g['НЕЗАВИСИМАЯ_ПРОВЕРКА'] + '; слова владельца: ' + g['СЛОВА_ВЛАДЕЛЬЦА'])\n"),
+('led_drone/run_led.py', 138, 160, '    fsha = pf_sha_map(raw)',
+ "    fsha = pf_sha_map(raw)\n"
+ "    fh = ctx_ok(fsha, CTX_FH)\n"
+ "    rest = ctx_ok(fsha, CTX_SVC)      # drone.py pg1g и wifi_manager.py как в проекте\n"
+ "    det = name_of(fsha.get('nm', ''))\n"
+ "    svc, stk, pp = first(r'(?m)^PF_SVC bumblebee (.*)$', raw), first(r'(?m)^PF_STACK (.*)$', raw), first(r'(?m)^PF_PKGPREFIX (.*)$', raw)\n"
+ "    pp_ok = (pp == PKGPREFIX)\n"
+ "    s = ('ИТОГ СВЕРКИ: ' + ('notify_manager.py как в проекте (38f2799d)' if fsha.get('nm') == SHA['nm_old'] else det) + '; drone.py ' + name_of(fsha.get('dr', ''))\n"
+ "         + '; floor_hold (5 мест) ' + ('стоит целиком' if fh else 'НЕ целиком') + ', wifi_manager.py '\n"
+ "         + ('как в проекте' if fsha.get('wm') == SHA['wifi_mgr'] else 'НЕ как в проекте') + ', пакет bumblebee '\n"
+ "         + ('из оверлея r2j (так и надо)' if pp_ok else 'НЕ из оверлея r2j: ' + pp) + ', служба bumblebee ' + (svc if svc else 'нет ответа') + ', процессы стека: ' + stk)\n"
+ "    log.add('# VERDICT READ')\n"
+ "    bb.banner(s)\n"
+ "    log.say(s)\n"
+ "    if not rest:\n"
+ "        for c in CTX_SVC:\n"
+ "            if fsha.get(c[0]) != c[2]:\n"
+ "                log.say('  НЕ ТАК: ' + c[1] + ' на дроне: ' + fsha.get(c[0], 'не прочитан') + ', ждали ' + c[2] + ' (' + name_of(c[2]) + ')')\n"
+ "        log.say('drone.py не pg1g или wifi_manager.py не как в проекте: ставить нельзя (led_idle ставится при drone.py pg1g). Скажите Claude.')\n"
+ "    elif fh and pp_ok and fsha.get('nm') == SHA['nm_old']:\n"
+ "        log.say('Можно ставить led_idle (92l) - после «да» владельца и разрешения чата 1; службу перед этим останавливает владелец. После установки - перезагрузка дрона.')\n"
+ "    elif fh and fsha.get('nm') == SHA['nm_new']:\n"
+ "        log.say('led_idle уже стоит. Вернуть notify_manager.py проекта - 93l.')\n"
+ "    else:\n"
+ "        log.say('Состояние не то (notify_manager.py ни проекта, ни led_idle, floor_hold не целиком или оверлей не тот): ставить нельзя. Скажите Claude.')\n"),
+('led_drone/run_led.py', 165, 245, 'def mavsub_note(raw, log):', ''),
+('led_drone/run_led.py', 255, 257, "            bb.banner('Готово: pg1g стоит на '",
+ "            bb.banner('Готово: led_idle стоит на ' + host_name + ': notify_manager.py 38f2799d -> fcdbff2e, sha256 сверен; 5 мест floor_hold, drone.py pg1g и wifi_manager.py не тронуты и сверены.')\n"
+ "            log.say('ВАЖНО: исправление заработает только после ПОЛНОЙ ПЕРЕЗАГРУЗКИ дрона - работающая служба светодиодов держит прежний файл в памяти.')\n"
+ "            log.say('Дальше (владелец): перезагрузить дрон целиком (не взведён, винты сняты). Потом главный чат сам: 99 «ПРОВЕРКА ДРОНА» и 95. Скажите Claude.')\n"),
+('led_drone/run_led.py', 259, 261, "            bb.banner('Готово: drone.py pg1f (cead4e98) возвращён на '",
+ "            bb.banner('Готово: notify_manager.py проекта (38f2799d) возвращён на ' + host_name + ', sha256 сверен; led_idle сохранён в резерве отката.')\n"
+ "            log.say('ВАЖНО: откат заработает только после ПОЛНОЙ ПЕРЕЗАГРУЗКИ дрона - работающая служба держит прежний файл в памяти.')\n"
+ "            log.say('Дальше (владелец): перезагрузить дрон целиком (не взведён, винты сняты). Потом 91l (только чтение): ожидается notify_manager.py 38f2799d. Скажите Claude.')\n"),
+('led_drone/run_led.py', 266, 266, "        log.say('Ничего не сделано: на дроне уже '",
+ "        log.say('Ничего не сделано: на дроне уже ' + ('notify_manager.py led_idle' if mode == 'install' else 'notify_manager.py проекта 38f2799d') + '. Журнал: ' + log.path)\n"),
+('led_drone/run_led.py', 275, 275, "    log.say('Вернуть drone.py pg1f можно 93g_otkat_pg1g_e6b1.command",
+ "    log.say('Вернуть notify_manager.py проекта можно 93g_otkat_pg1g_e6b1.command (он сам сверяет файл). Журнал: ' + log.path)\n"),
+('led_drone/run_led.py', 282, 282, "        bb.stop('режим не check/install/rollback/node:",
+ "        bb.stop('режим не check/install/rollback: «' + mode + '». Ничего не сделано.', 4)\n"),
+('led_drone/run_led.py', 290, 290, "        bb.stop('нет подтверждений (служба остановлена, ставить pg1g).",
+ "        bb.stop('нет подтверждений (служба остановлена, ставить led_idle). Запускайте только через 92g_ustanovka_pg1g_e6b1.command.', 4)\n"),
+('led_drone/run_led.py', 295, 295, "    name = 'pg1g_' + mode",
+ "    name = 'led_' + mode + '_' + stamp\n"),
+('led_drone/run_led.py', 297, 297, "    log.say(bb.iso(t) + ' ' + name + ' (пускачи Мака mac_puskachi_e6b1_20261130, шаг pg1g_drone: drone.py pg1f -> pg1g",
+ "    log.say(bb.iso(t) + ' ' + name + ' (пускачи Мака mac_puskachi_e6b1_20261130, шаг pg1g_drone: notify_manager.py проекта -> led_idle, третий дрон '\n"),
+('led_drone/run_led.py', 307, 307, "        log.say('Файл пакета drone.py (pg1g) совпал",
+ "        log.say('Файл пакета notify_manager.py (led_idle) совпал по sha256.')\n"),
+('led_drone/run_led.py', 339, 340, "        what = {'check':",
+ "        what = {'check': 'Читаю, что стоит на дроне (только чтение)', 'install': 'Ставлю notify_manager.py led_idle',\n"
+ "                'rollback': 'Возвращаю notify_manager.py проекта (38f2799d)'}[mode]\n"),
+('led_drone/run_led.py', 358, 359, "    if mode == 'node':", ''),
+# ---------------- окна ----------------
+('led_drone/91l_sverka_led_e6b1.command', 2, 3, 'echo "ТОЛЬКО ЧТЕНИЕ',
+ 'echo "ТОЛЬКО ЧТЕНИЕ, третий дрон bumblebee-e6b1 (имя и адрес из строки TARGET в target.conf): сверка шага «светодиоды led_idle»: notify_manager.py (38f2799d как в проекте или fcdbff2e led_idle), drone.py (должен быть pg1g), 5 мест floor_hold, wifi_manager.py, оверлей, пакет bumblebee, службы, стек, резервы. На дроне ничего не меняет, файлов на нём не создаёт, пароль не нужен."\n'
+ '# 91l_sverka_led_e6b1.command (Claude, 05.12.2026, пускачи Мака mac_puskachi_e6b1_20261130, шаг led_drone; собран из окна сверки шага pg1g сборщиком make_led_step.py). Только на Маке. Разрешение не нужно. Главный чат может запускать сам (только чтение): BB_NO_PAUSE=1 /bin/zsh 91l_sverka_led_e6b1.command < /dev/null\n'),
+('led_drone/91l_sverka_led_e6b1.command', 9, 9, 'for f in run_pg1g.py',
+ 'for f in run_pg1g.py ../lib/bb_mac.py ../lib/check_target.py ../target.conf pi/pg1g_check.sh pi/pg1g_install.sh pi/pg1g_rollback.sh files/notify_manager.py SHA256SUMS.txt; do [[ -f $f ]] || die "нет файла $f рядом."; done\n'),
+('led_drone/92l_ustanovka_led_e6b1.command', 2, 3, 'echo "МЕНЯЕТ ДРОН',
+ 'echo "МЕНЯЕТ ДРОН: третий дрон bumblebee-e6b1 (имя и адрес из строки TARGET в target.conf): ставит службу светодиодов led_idle - ОДНА замена ~/ros2_ws/src/bumblebee/scripts/notify_manager.py 38f2799d (как в проекте) на fcdbff2e, чтобы в покое служба не переписывала 20 раз в секунду 4 ленты, которые не меняются (меньше нагрузка на Pi). drone.py, floor_hold и wifi_manager.py не трогает. Резерв на дроне: ~/bb_backup/led_guard_метка. Откат: 93l. После установки нужна ПОЛНАЯ ПЕРЕЗАГРУЗКА дрона. Дрон на земле, не взведён, винты СНЯТЫ, моторы не нужны."\n'
+ '# 92l_ustanovka_led_e6b1.command (Claude, 05.12.2026, пускачи Мака mac_puskachi_e6b1_20261130, шаг led_drone; собран из окна установки шага pg1g сборщиком make_led_step.py). Нужен gates/LED_E6B1_APPROVED.txt (пишет чат 1 после «да» владельца). Claude сам не запускает.\n'),
+('led_drone/92l_ustanovka_led_e6b1.command', 9, 9, 'for f in run_pg1g.py',
+ 'for f in run_pg1g.py ../lib/bb_mac.py ../lib/check_target.py ../target.conf pi/pg1g_check.sh pi/pg1g_install.sh pi/pg1g_rollback.sh files/notify_manager.py SHA256SUMS.txt; do [[ -f $f ]] || die "нет файла $f рядом."; done\n'),
+('led_drone/92l_ustanovka_led_e6b1.command', 12, 12, '[[ -f gates/PG1G_E6B1_APPROVED.txt ]]',
+ '[[ -f gates/PG1G_E6B1_APPROVED.txt ]] || die "нет разрешения gates/PG1G_E6B1_APPROVED.txt: нет «да» владельца на установку led_idle на третий дрон. Ничего не сделано."\n'),
+('led_drone/92l_ustanovka_led_e6b1.command', 19, 21, 'read -r "A2?2 из 2.',
+ 'read -r "A2?2 из 2. Ставить службу светодиодов led_idle на третий дрон (около 20 секунд). Наберите LED и Enter: "\n'
+ '[[ "${A2:u}" == "LED" ]] || die "остановлено, ничего не сделано."\n'
+ '/usr/bin/python3 -I run_pg1g.py install --safety SERVICE-PG1G\n'),
+('led_drone/92l_ustanovka_led_e6b1.command', 24, 25, 'if [[ $RC == 0 ]]',
+ 'if [[ $RC == 0 ]]; then print -r -- "Готово: led_idle стоит. ВАЖНО: исправление заработает только после ПОЛНОЙ ПЕРЕЗАГРУЗКИ дрона (служба держит прежний файл в памяти). Перезагрузите дрон целиком, он не взведён и винты сняты; потом проверки главного чата (99, 95). Скажите Claude."\n'
+ 'elif [[ $RC == 3 ]]; then print -r -- "Ничего не сделано: led_idle уже стоит. Скажите Claude."\n'),
+('led_drone/93l_otkat_led_e6b1.command', 2, 3, 'echo "МЕНЯЕТ ДРОН',
+ 'echo "МЕНЯЕТ ДРОН: третий дрон bumblebee-e6b1 (имя и адрес из строки TARGET в target.conf): откат светодиодов led_idle (если с ними что-то не так) - возвращает notify_manager.py проекта 38f2799d из резерва ~/bb_backup/led_guard_метка, led_idle копирует в ~/bb_backup/led_guard_rollback_метка (ничего не удаляет). drone.py и floor_hold не трогает. Вернуть led_idle снова: 92l. После отката нужна ПОЛНАЯ ПЕРЕЗАГРУЗКА дрона. Дрон на земле, не взведён, винты СНЯТЫ."\n'
+ '# 93l_otkat_led_e6b1.command (Claude, 05.12.2026, пускачи Мака mac_puskachi_e6b1_20261130, шаг led_drone; собран из окна отката шага pg1g сборщиком make_led_step.py). Разрешение не нужно (откат). Службу bumblebee останавливает владелец (пускач 01). Claude сам не запускает.\n'),
+('led_drone/93l_otkat_led_e6b1.command', 9, 9, 'for f in run_pg1g.py',
+ 'for f in run_pg1g.py ../lib/bb_mac.py ../lib/check_target.py ../target.conf pi/pg1g_check.sh pi/pg1g_install.sh pi/pg1g_rollback.sh files/notify_manager.py SHA256SUMS.txt; do [[ -f $f ]] || die "нет файла $f рядом."; done\n'),
+('led_drone/93l_otkat_led_e6b1.command', 18, 18, 'read -r "A2?2 из 2.',
+ 'read -r "A2?2 из 2. Откатить светодиоды (вернуть notify_manager.py проекта) на третьем дроне (около 20 секунд). Наберите OTKAT и Enter: "\n'),
+('led_drone/93l_otkat_led_e6b1.command', 23, 24, 'if [[ $RC == 0 ]]',
+ 'if [[ $RC == 0 ]]; then print -r -- "Готово: notify_manager.py проекта возвращён. ВАЖНО: откат заработает только после ПОЛНОЙ ПЕРЕЗАГРУЗКИ дрона (служба держит прежний файл в памяти). Перезагрузите дрон целиком, потом 91l. Скажите Claude."\n'
+ 'elif [[ $RC == 3 ]]; then print -r -- "Ничего не сделано: notify_manager.py уже как в проекте (38f2799d). Скажите Claude."\n'),
+# ---------------- скрипты Pi ----------------
+('led_drone/pi/led_check.sh', 2, 3, '# ТОЛЬКО ЧТЕНИЕ',
+ '# ТОЛЬКО ЧТЕНИЕ (Claude, 05.12.2026, пускачи Мака mac_puskachi_e6b1_20261130, шаг led_drone; собран из скрипта сверки шага pg1g сборщиком make_led_step.py: + резервы шага pg1g и свои).\n'
+ '# Сверка третьего дрона bumblebee-e6b1 перед led_idle: notify_manager.py (38f2799d или fcdbff2e), drone.py (pg1g), 5 мест floor_hold, wifi_manager.py, детектор и камера (для справки), службы, стек, оверлей, пакет bumblebee, резервы, bb_mission.\n'),
+('led_drone/pi/led_check.sh', 50, 50, 'for d in "$H"/bb_backup/floor_hold_*',
+ 'for d in "$H"/bb_backup/floor_hold_* "$H"/bb_backup/pg1_guard_* "$H"/bb_backup/pg1g' "''" '_guard_* "$H"/bb_backup/pg1g_guard_*; do [ -e "$d" ] && echo "PF_BACKUP $(basename "$d")"; done   # pg1g' "''" '_guard: резервы шага pg1g; led_guard: свои\n'),
+('led_drone/pi/led_install.sh', 2, 5, '# МЕНЯЕТ ДРОН',
+ '# МЕНЯЕТ ДРОН (Claude, 05.12.2026, пускачи Мака mac_puskachi_e6b1_20261130, шаг led_drone; собран из скрипта установки шага pg1g сборщиком make_led_step.py: строка nm, CTX = 5 floor_hold + drone.py pg1g + wifi_manager.py, резерв led_guard).\n'
+ '# Третий дрон bumblebee-e6b1 (имя подставляет Мак из target.conf): ОДНА замена ~/ros2_ws/src/bumblebee/scripts/notify_manager.py 38f2799d (как в проекте) -> fcdbff2e (led_idle).\n'
+ '# Только если служба bumblebee остановлена, стек не работает, оверлей r2j в start_bumblebee.sh, все 5 мест floor_hold ровно «после», drone.py = pg1g и wifi_manager.py как в проекте (CTX, 7 мест).\n'
+ '# Резерв: ~/bb_backup/led_guard_<метка> (свой; чужие резервы не трогает). После установки нужна перезагрузка дрона: служба держит прежний файл в памяти. Замена через временный файл и mv, затем сверка sha256.\n'),
+('led_drone/pi/led_install.sh', 40, 40, '# ---- floor_hold должен стоять целиком',
+ '# ---- floor_hold должен стоять целиком (5 мест «после» floor_hold v2, 27.11), drone.py = pg1g и wifi_manager.py - как в проекте (ключи dr и wm): этот шаг меняет только notify_manager.py ----\n'),
+('led_drone/pi/led_install.sh', 46, 46, '  case "$key" in nm|wm)', '  case "$key" in dr|wm) ns=$((ns+1));; esac\n'),
+('led_drone/pi/led_install.sh', 47, 47, '  if [ -f "$f" ]',
+ '  if [ -f "$f" ] && [ ! -L "$f" ] && [ "$(sha256sum "$f" | cut -c1-64)" = "$want" ]; then echo "PF_CTX $key $rel OK"; else echo "PF_CTX $key $rel BAD"; case "$key" in dr|wm) nsvc=$((nsvc+1));; *) nctx=$((nctx+1));; esac; fi\n'),
+('led_drone/pi/led_install.sh', 49, 51, '[ "$nc" -eq 7 ]',
+ '[ "$nc" -eq 7 ] && [ "$ns" -eq 2 ] || stop "в CTX не 7 мест (5 мест floor_hold, drone.py и wifi_manager.py): всего $nc, из них drone.py/wifi_manager.py $ns. Ничего не сделано."\n'
+ '[ "$nctx" -eq 0 ] || stop "floor_hold на дроне стоит не целиком ($nctx из 5 мест не «после» floor_hold; строки PF_CTX выше). led_idle ставится только поверх floor_hold v2. Ничего не сделано. Скажите Claude."\n'
+ '[ "$nsvc" -eq 0 ] || stop "drone.py не pg1g или wifi_manager.py не как в проекте ($nsvc из 2; строки PF_CTX выше): led_idle ставится только при drone.py pg1g. Ничего не сделано. Скажите Claude."\n'),
+('led_drone/pi/led_install.sh', 75, 76, 'if [ "$nnew" -eq "$n" ]',
+ 'if [ "$nnew" -eq "$n" ] && [ "$nbad" -eq 0 ]; then echo "BB_PG1_ALREADY notify_manager.py led_idle уже стоит, ничего не сделано"; exit 0; fi\n'
+ '[ "$nold" -eq "$n" ] && [ "$nbad" -eq 0 ] || stop "notify_manager.py на дроне не 38f2799d (как в проекте) и не led_idle (строка PF_FILE выше): этот шаг ставит led_idle только поверх файла проекта. Ничего не сделано. Скажите Claude."\n'),
+('led_drone/pi/led_install.sh', 82, 82, "printf '# pg1g_guard (drone.py pg1f -> pg1g)",
+ "printf '# led_guard (notify_manager.py проекта -> led_idle) резерв %s, дрон %s: ключ путь_от_HOME sha_было(-=нет файла) sha_станет файл права\\n' \"$STAMP\" \"$(hostname)\" > \"$BK/MANIFEST.tsv\" || stop \"не записать MANIFEST. Файлы не менялись.\"\n"),
+('led_drone/pi/led_rollback.sh', 2, 4, '# МЕНЯЕТ ДРОН',
+ '# МЕНЯЕТ ДРОН (Claude, 05.12.2026, пускачи Мака mac_puskachi_e6b1_20261130, шаг led_drone; собран из скрипта отката шага pg1g сборщиком make_led_step.py: led_idle -> файл проекта, резерв led_guard).\n'
+ '# Откат светодиодов на третьем дроне bumblebee-e6b1: notify_manager.py fcdbff2e (led_idle) -> 38f2799d (как в проекте) из самого нового целого резерва ~/bb_backup/led_guard_<метка>.\n'
+ '# drone.py, floor_hold и wifi_manager.py не трогает. Текущий файл сначала копируется в ~/bb_backup/led_guard_rollback_<метка>/cur (ничего не удаляется). После отката нужна перезагрузка дрона.\n'),
+('led_drone/pi/led_rollback.sh', 49, 49, 'if [ "$nold" -eq "$n" ]',
+ 'if [ "$nold" -eq "$n" ]; then echo "BB_PG1_ALREADY_OLD notify_manager.py уже 38f2799d (как в проекте), ничего не сделано"; exit 0; fi\n'),
+('led_drone/pi/led_rollback.sh', 61, 61, '[ -n "$SRC" ]',
+ '[ -n "$SRC" ] || stop "нет папки резерва ~/bb_backup/led_guard_<метка> с целым notify_manager.py 38f2799d (резервы других пакетов этот откат не берёт). Ничего не сделано. Скажите Claude."\n'),
+('led_drone/pi/led_rollback.sh', 112, 112, 'echo "BB_PG1_ROLLBACK_DONE',
+ 'echo "BB_PG1_ROLLBACK_DONE restored=$done_n source=$SRC saved_led=$RB"\n'),
+# ---------------- gates/README.md (весь файл) ----------------
+('led_drone/gates/README.md', 1, 42, '# Разрешение шага «pg1g»',
+ '# Разрешение шага «светодиоды led_idle» (92l) — пишет только чат 1\n'
+ '\n'
+ 'Файл `gates/LED_E6B1_APPROVED.txt`, UTF-8, по строке `КЛЮЧ=значение`. Пишет чат 1 только после «да» владельца на установку led_idle на bumblebee-e6b1.\n'
+ 'Без файла или с ошибкой в нём 92l отказывает до связи с дроном. Сборщик `make_led_step.py` и тесты этот файл не создают.\n'
+ '\n'
+ '| Ключ | Значение |\n'
+ '|---|---|\n'
+ '| ШАГ | `92l` |\n'
+ '| ДАТА | дата и время |\n'
+ '| HOST | `bumblebee-e6b1` |\n'
+ '| IP | `192.0.2.21` (как в target.conf) |\n'
+ '| NM_OLD_SHA256 | `' + NM_OLD + '` (notify_manager.py проекта, стоит на e6b1) |\n'
+ '| NM_SHA256 | `' + NM_NEW + '` (led_idle, drone_pkg_led_idle_e6b1_20261205) |\n'
+ '| DRONE_PY_SHA256 | `' + PG1G + '` (drone.py pg1g: led_idle ставится только при нём) |\n'
+ '| НЕЗАВИСИМАЯ_ПРОВЕРКА | не пусто: `review_led_idle_20261205/ПРОВЕРКА.md` + проверка этого шага |\n'
+ '| СЛОВА_ВЛАДЕЛЬЦА | не пусто: дословно «да» владельца |\n'
+ '| СОЗДАЛ | `чат 1` |\n'
+ '\n'
+ 'HB4_81 и ИТОГ_GAZEBO, как у шагов сторожа, здесь не нужны: служба светодиодов полётом не управляет.\n'
+ 'Ключи не повторяются. Пустые строки и строки с `#` пропускаются. Суммы в коде — только таблица `SHA` в `run_led.py`.\n'
+ '\n'
+ 'Что проверяется на дроне перед заменой (7 мест, все должны быть ровно такими): 5 мест floor_hold v2, `~/ros2_ws/src/bumblebee/examples/drone.py` = pg1g,\n'
+ '`~/ros2_ws/src/bumblebee/scripts/wifi_manager.py` как в проекте. Служба bumblebee остановлена (пускач 01), стек не работает.\n'),
+]

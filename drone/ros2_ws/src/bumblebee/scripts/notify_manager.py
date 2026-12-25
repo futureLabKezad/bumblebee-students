@@ -330,18 +330,25 @@ def handle_sound(state, prev):
 # --- LED rendering ----------------------------------------------------------
 _idle_hue = 0
 _conn_pos = -1
+# led_idle (05.12.2026): the four static idle strips are written on entering IDLE and then every IDLE_STATIC_REFRESH_S,
+# not 20 times a second (each set_led is an I2C write plus a 10 ms sleep). None = write them on the next idle frame.
+IDLE_STATIC_REFRESH_S = 5.0
+_idle_static_t = None
 
 
 def _render_idle():
-    global _idle_hue
+    global _idle_hue, _idle_static_t
     r, g, b = hue_to_rgb(_idle_hue)
     r, g, b = int(r * 0.4), int(g * 0.4), int(b * 0.4)
     drone.set_led(drone.LED_5, drone.LED_ALL, r, g, b)   # left long strip
     drone.set_led(drone.LED_4, drone.LED_ALL, r, g, b)   # right long strip
-    drone.set_led(drone.LED_1, drone.LED_ALL, *REAR)
-    drone.set_led(drone.LED_3, drone.LED_ALL, *REAR)
-    drone.set_led(drone.LED_2, drone.LED_ALL, *FRONT)
-    drone.set_led(drone.LED_6, drone.LED_ALL, *FRONT)
+    now = time.monotonic()
+    if _idle_static_t is None or now - _idle_static_t >= IDLE_STATIC_REFRESH_S:
+        drone.set_led(drone.LED_1, drone.LED_ALL, *REAR)
+        drone.set_led(drone.LED_3, drone.LED_ALL, *REAR)
+        drone.set_led(drone.LED_2, drone.LED_ALL, *FRONT)
+        drone.set_led(drone.LED_6, drone.LED_ALL, *FRONT)
+        _idle_static_t = now
     _idle_hue = (_idle_hue + 6) % 360
 
 
@@ -647,8 +654,9 @@ def main_loop():
 
 
 def _conn_pos_reset():
-    global _conn_pos
+    global _conn_pos, _idle_static_t
     _conn_pos = -1
+    _idle_static_t = None      # led_idle: any change of picture or owner -> the static idle strips are written again
 
 
 def selftest():

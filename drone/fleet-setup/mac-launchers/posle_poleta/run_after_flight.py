@@ -17,7 +17,7 @@ import bb_mac as bb  # noqa: E402
 
 PC_COPY = 'run_after_flight_e6b1_ПК.ps1.txt'
 PC_NAME = 'run_after_flight_e6b1.ps1'
-PC_SHA = '8991c543b33c14e940f254608eb3367883d660a960b0051e6a1cfe4dd3a6cecc'     # = drone3_after_flight_e6b1_20261124/SHA256SUMS.txt (М12: и в коде, и в списке)
+PC_SHA = 'a6e26d39fb897ef7960cbc15cd0f05b31fc17d27fb6815384a8564ff019e3578'     # = drone3_after_flight_e6b1_20261124/SHA256SUMS.txt (М12: и в коде, и в списке)
 PARTS = [('состояние дрона', r'sostoyanie\.txt$'), ('журнал служб (эта загрузка)', r'journal_tek_zagruzka\.txt$'), ('bumblebee.log', r'tmp/bumblebee\.log$'),
          ('журналы ROS', r'\.ros/log/'), ('сервер заданий', r'var/lib/bb_mission'), ('записи ROS (bags)', r'bag|rosbag|flight_records')]
 

@@ -19,6 +19,7 @@ import AppKit
 enum Section: String, CaseIterable, Identifiable {
     case dashboard = "Dashboard"
     case flight = "Flight"
+    case flights = "Flights"
     case entertainment = "Entertainment"
     case settings = "Settings"
     var id: String { rawValue }
@@ -26,6 +27,7 @@ enum Section: String, CaseIterable, Identifiable {
         switch self {
         case .dashboard: return "gauge.with.dots.needle.bottom.50percent"
         case .flight: return "airplane"
+        case .flights: return "clock.arrow.circlepath"     // the records of the flights
         case .entertainment: return "music.note"
         case .settings: return "wifi"
         }
@@ -120,6 +122,12 @@ final class AppState: ObservableObject {
         linkedSink = telemetry.$rosConnected.removeDuplicates().sink { [weak self] linked in
             guard linked else { return }
             DispatchQueue.main.async { self?.rememberCurrent() }
+        }
+        // The connected drone's row is checked by the open rosbridge socket, not
+        // by an extra TCP probe every 10 s (Liveness.needsProbe).
+        scanner.connectedLink = { [weak self] in
+            guard let self, self.connected else { return nil }
+            return (self.droneHost, self.telemetry.rosConnected)
         }
     }
 

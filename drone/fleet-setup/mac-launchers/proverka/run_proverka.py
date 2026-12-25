@@ -12,9 +12,12 @@
 #   83  - код окна;
 #   91f - код 0 значит только «прочитано», поэтому судит кнопка: drone.py = pg1e или pg1f, все 7 мест (5 floor_hold + 2 файла служб),
 #         пакет из оверлея r2j, служба bumblebee active. Ожидаемые суммы - из pg1f_drone/run_pg1f.py (здесь не повторяются);
-#   94, 94f или 94g (Б-С2) - по сумме drone.py из 91f: pg1e -> pg1_drone/94, pg1f -> pg1f_drone/94f, pg1g -> pg1g_drone/94g (05.12); сторож не опознан -> шаг не запускается;
+#   94, 94f, 94g, 94h или 94i (Б-С2) - по сумме drone.py из 91f: pg1e -> pg1_drone/94, pg1f -> pg1f_drone/94f, pg1g -> pg1g_drone/94g (05.12),
+#         pg1h -> pg1h_drone/94h (15.12), pg1i -> pg1i_drone/94i (17.12; pg1i ставится поверх pg1g, как pg1h); сторож не опознан -> шаг не запускается;
 #   90, 95 - «прочитано» и цифры;
-#   60  - судит кнопка: сервер стоит и равен пакету, обе службы active+enabled, взведён=false.
+#   60  - судит кнопка: сервер стоит и равен пакету, обе службы active+enabled, взведён=false. 15.12: пакетов два - 0.3.0 (bb_mission/60) и
+#         0.3.1 (bb_mission_031/60), по порядку BBM. К следующему окну - только если предыдущее дочитало сверку и сказало ровно
+#         «СТОИТ ДРУГОЕ или не всё»; любой другой ответ (не стоит, отказ, нет ответа) - итог шага. В итоге названо, с каким пакетом совпало.
 # Окно, которое не проходит правило «ТОЛЬКО ЧТЕНИЕ» (is_read_only), не запускается. Повторов нет: что не прочиталось - так и написано.
 # Коды: 0 всё в норме (все оценённые шаги в норме, все остальные прочитаны); 5 есть «не так», отказ или шаг не запущен; 4 отказ до начала;
 #       128+N - кнопку прервали сигналом N; 129 - также если не стало окна, которое её запустило (окно текущего шага при этом остановлено).
@@ -36,6 +39,12 @@ sys.path.insert(0, os.path.join(KIT, 'pg1f_drone'))
 import run_pg1f as pf  # noqa: E402      таблица сумм сторожа и 7 мест - только оттуда
 sys.path.insert(0, os.path.join(KIT, 'pg1g_drone'))
 import run_pg1g as pgg  # noqa: E402     05.12: сумма pg1g - только оттуда
+sys.path.insert(0, os.path.join(KIT, 'pg1h_drone'))
+import run_pg1h as pgh  # noqa: E402     15.12: сумма pg1h - только оттуда
+sys.path.insert(0, os.path.join(KIT, 'pg1i_drone'))
+import run_pg1i as pgi  # noqa: E402     17.12: сумма pg1i - только оттуда
+sys.path.insert(0, os.path.join(KIT, 'led_drone'))
+import run_led as pled  # noqa: E402     05.12: notify_manager.py led_idle - второе допустимое значение места nm (сумма только оттуда)
 
 # (номер, что, окно, вид): code - судит код окна; guard, bbm - судит кнопка; read - только прочитано; node - окно выбирается по сторожу
 ITEMS = [
@@ -44,11 +53,17 @@ ITEMS = [
     ('94', 'узел floor_frame работает', '', 'node'),
     ('90', 'частоты состояния и пульта', 'pg1_chtenie/90_chastoty_e6b1.command', 'read'),
     ('95', 'дальномер и загрузка Pi', 'diag_floor/95_chastota_floor_e6b1.command', 'read'),
-    ('60', 'сервер заданий bb_mission', 'bb_mission/60_sverka_bb_mission_e6b1.command', 'bbm'),
+    ('60', 'сервер заданий bb_mission', '', 'bbm'),
 ]
 NODE = {'pg1e': ('94', 'pg1_drone/94_sostoyanie_uzla_pg1_e6b1.command'),
         'pg1f': ('94f', 'pg1f_drone/94f_sostoyanie_uzla_pg1f_e6b1.command'),
-        'pg1g': ('94g', 'pg1g_drone/94g_sostoyanie_uzla_pg1g_e6b1.command')}      # 05.12
+        'pg1g': ('94g', 'pg1g_drone/94g_sostoyanie_uzla_pg1g_e6b1.command'),      # 05.12
+        'pg1h': ('94h', 'pg1h_drone/94h_sostoyanie_uzla_pg1h_e6b1.command'),      # 15.12
+        'pg1i': ('94i', 'pg1i_drone/94i_sostoyanie_uzla_pg1i_e6b1.command')}      # 17.12
+# 15.12: окна 60 по порядку (версия, окно); пустое окно в ITEMS у шага bbm - значит «по этому списку»
+BBM = [('0.3.0', 'bb_mission/60_sverka_bb_mission_e6b1.command'),
+       ('0.3.1', 'bb_mission_031/60_sverka_bb_mission_031_e6b1.command')]
+BBM_OTHER = 'СТОИТ ДРУГОЕ или не всё'      # = STATE_TEXT['installed_other_or_partial'] в run_bb_mission.py (обеих версий)
 CTX_KEYS = ['ls', 'li', 'fs', 'fi', 'cm', 'nm', 'wm']      # 5 мест floor_hold + 2 файла служб (суммы - в run_pg1f.py)
 
 READ_ONLY_LINE = re.compile(r'^echo "ТОЛЬКО ЧТЕНИЕ[,: ]')
@@ -188,21 +203,24 @@ def guard_table():
     """Ожидаемое для 91f - из pg1f_drone/run_pg1f.py. Таблица не той формы - ValueError (оценивать нечем)."""
     hx = re.compile(r'[0-9a-f]{64}')
     try:
-        t = {'pg1e': pf.SHA['drone_old'], 'pg1f': pf.SHA['drone_new'], 'pg1g': pgg.SHA['drone_new'], 'pg1g_old': pgg.SHA['drone_old'], 'dr_rel': pf.ROWS[0][1], 'dr_key': pf.ROWS[0][0],
+        t = {'pg1e': pf.SHA['drone_old'], 'pg1f': pf.SHA['drone_new'], 'pg1g': pgg.SHA['drone_new'], 'pg1g_old': pgg.SHA['drone_old'],
+             'pg1h': pgh.SHA['drone_new'], 'pg1h_old': pgh.SHA['drone_old'], 'pg1i': pgi.SHA['drone_new'], 'pg1i_old': pgi.SHA['drone_old'], 'dr_rel': pf.ROWS[0][1], 'dr_key': pf.ROWS[0][0],
              'ctx': [(c[0], c[1], c[2]) for c in pf.CTX], 'prefix': pf.PKGPREFIX}
     except (AttributeError, KeyError, IndexError, TypeError) as e:
         raise ValueError('в pg1f_drone/run_pg1f.py нет таблицы сумм (' + type(e).__name__ + ')')
     ok = (isinstance(t['pg1e'], str) and isinstance(t['pg1f'], str) and hx.fullmatch(t['pg1e']) and hx.fullmatch(t['pg1f']) and t['pg1e'] != t['pg1f']
           and isinstance(t['pg1g'], str) and hx.fullmatch(t['pg1g']) and t['pg1g'] not in (t['pg1e'], t['pg1f']) and t['pg1g_old'] == t['pg1f']
+          and isinstance(t['pg1h'], str) and hx.fullmatch(t['pg1h']) and t['pg1h'] not in (t['pg1e'], t['pg1f'], t['pg1g']) and t['pg1h_old'] == t['pg1g']
+          and isinstance(t['pg1i'], str) and hx.fullmatch(t['pg1i']) and t['pg1i'] not in (t['pg1e'], t['pg1f'], t['pg1g'], t['pg1h']) and t['pg1i_old'] == t['pg1g']
           and t['dr_key'] == 'dr' and [c[0] for c in t['ctx']] == CTX_KEYS and all(isinstance(c[2], str) and hx.fullmatch(c[2]) for c in t['ctx'])
           and isinstance(t['prefix'], str) and t['prefix'].startswith('/'))
     if not ok:
-        raise ValueError('таблица сумм в pg1f_drone/run_pg1f.py не той формы (ждали pg1e, pg1f, pg1g после pg1f и 7 мест ' + ' '.join(CTX_KEYS) + ')')
+        raise ValueError('таблица сумм в pg1f_drone/run_pg1f.py не той формы (ждали pg1e, pg1f, pg1g после pg1f, pg1h и pg1i после pg1g и 7 мест ' + ' '.join(CTX_KEYS) + ')')
     return t
 
 
 def judge_guard(text):
-    """91f. Ответ (в норме?, какой сторож: 'pg1e' | 'pg1f' | 'pg1g' | None, причины «не так»). Сторож называется только по дочитанной сверке."""
+    """91f. Ответ (в норме?, какой сторож: 'pg1e' | 'pg1f' | 'pg1g' | 'pg1h' | 'pg1i' | None, причины «не так»). Сторож называется только по дочитанной сверке."""
     try:
         t = guard_table()
     except ValueError as e:
@@ -227,12 +245,13 @@ def judge_guard(text):
     guard = None
     dr = one(t['dr_key'], t['dr_rel'])
     if dr is not None:
-        guard = 'pg1e' if dr == t['pg1e'] else 'pg1f' if dr == t['pg1f'] else 'pg1g' if dr == t['pg1g'] else None
+        guard = 'pg1e' if dr == t['pg1e'] else 'pg1f' if dr == t['pg1f'] else 'pg1g' if dr == t['pg1g'] else 'pg1h' if dr == t['pg1h'] else 'pg1i' if dr == t['pg1i'] else None
         if guard is None:
-            why.append('drone.py не pg1e, не pg1f и не pg1g: на дроне ' + dr)
+            why.append('drone.py не pg1e, не pg1f, не pg1g, не pg1h и не pg1i: на дроне ' + dr)
     for key, rel, want in t['ctx']:
         got = one(key, rel)
-        if got is not None and got != want:
+        ok_alt = (key == 'nm' and rel == pled.ROWS[0][1] and got == pled.SHA['nm_new'] and want == pled.SHA['nm_old'])      # 05.12: led_idle
+        if got is not None and got != want and not ok_alt:
             why.append('файл ' + rel + ': на дроне ' + got + ', ждали ' + want)
     pp = re.findall(r'(?m)^PF_PKGPREFIX (.*)$', text)
     if len(pp) != 1 or pp[0].strip() != t['prefix']:
@@ -361,12 +380,38 @@ def _handlers(say):
     return old
 
 
-def run_items(kit_root, items, out_dir, say, timeout_s=TIMEOUT_S, node=None, drain_s=DRAIN_S):
+def bbm_other(rc, text):
+    """15.12: окно 60 дочитало сверку (код 0) и ровно одна строка «Сервер заданий на дроне: СТОИТ ДРУГОЕ или не всё» - можно сверить со следующим пакетом."""
+    got = re.findall(r'(?m)^\s*Сервер заданий на дроне: (.*)$', text)
+    return rc == 0 and len(got) == 1 and got[0].strip().startswith(BBM_OTHER + ' ')
+
+
+def run_items(kit_root, items, out_dir, say, timeout_s=TIMEOUT_S, node=None, drain_s=DRAIN_S, bbm=None):
     """Запускает окна по списку. Ответ - список Row."""
     node = NODE if node is None else node
+    bbm = BBM if bbm is None else bbm
     rows, guard, guard_seen = [], None, False
     old = _handlers(say)
     PARENT[0] = os.getppid()
+
+    def step(num, what, rel, kind):
+        """Одно окно. Ответ (Row, запущено ли, код, текст, сторож)."""
+        path = os.path.join(kit_root, rel)
+        if not os.path.isfile(path):
+            say(num + ' ' + what + ': нет файла ' + rel + ' - не запускаю.')
+            return Row(num, what, 'bad', 'НЕТ ФАЙЛА ' + rel, []), False, None, '', None
+        if not is_read_only(path):
+            say(num + ' ' + what + ': окно ' + rel + ' не проходит правило «ТОЛЬКО ЧТЕНИЕ» - не запускаю.')
+            return Row(num, what, 'bad', 'НЕ ЗАПУЩЕН: окно не проходит правило «ТОЛЬКО ЧТЕНИЕ»', []), False, None, '', None
+        say(num + ' ' + what + ' ... (до минуты)')
+        file_name = num + '_' + os.path.basename(rel) + '.txt'
+        rc, text, held = run_one(path, bb.new_out_file(out_dir, file_name), timeout_s, drain_s)
+        state, verdict, own, g = judge('code' if kind == 'node' else kind, rc, text)      # окно узла (94, 94f) судит себя кодом
+        lines = own + pick_lines(text, file_name) + notes(num, text)
+        if held:
+            lines.append('К СВЕДЕНИЮ: окно вышло, но его вывод кто-то держал дольше ' + str(drain_s) + ' с - ждать не стал, прочитанное сохранено')
+        return Row(num, what, state, verdict, [clean(l) for l in lines]), True, rc, text, g
+
     try:
         for num, what, rel, kind in items:
             if kind == 'node':
@@ -376,26 +421,29 @@ def run_items(kit_root, items, out_dir, say, timeout_s=TIMEOUT_S, node=None, dra
                     say(num + ' ' + what + ': ' + why + ' - не запускаю.')
                     continue
                 num, rel = node[guard]
-            path = os.path.join(kit_root, rel)
-            if not os.path.isfile(path):
-                rows.append(Row(num, what, 'bad', 'НЕТ ФАЙЛА ' + rel, []))
-                say(num + ' ' + what + ': нет файла ' + rel + ' - не запускаю.')
+            if kind == 'bbm' and not rel:                   # 15.12: пакеты bb_mission по порядку
+                if not bbm:
+                    rows.append(Row(num, what, 'bad', 'НЕ ЗАПУЩЕН: нет списка окон 60', []))
+                    continue
+                before = []
+                for i, (ver, r) in enumerate(bbm):
+                    row, ran, rc, text, _ = step(num, what, r, kind)
+                    if ran and i + 1 < len(bbm) and bbm_other(rc, text):
+                        before.append('К СВЕДЕНИЮ: с пакетом bb_mission ' + ver + ' не совпало (на дроне СТОИТ ДРУГОЕ или не всё) - сверяю со следующим')
+                        say('   ' + num + ': с пакетом ' + ver + ' не совпало (СТОИТ ДРУГОЕ или не всё), сверяю со следующим')
+                        continue
+                    verdict = row.verdict + (' (стоит bb_mission ' + ver + ')' if row.state == 'norm' else ' (сверка с bb_mission ' + ver + ')')
+                    rows.append(row._replace(verdict=verdict, lines=before + row.lines))
+                    if ran:
+                        say('   ' + num + ': ' + verdict)
+                    break
                 continue
-            if not is_read_only(path):
-                rows.append(Row(num, what, 'bad', 'НЕ ЗАПУЩЕН: окно не проходит правило «ТОЛЬКО ЧТЕНИЕ»', []))
-                say(num + ' ' + what + ': окно ' + rel + ' не проходит правило «ТОЛЬКО ЧТЕНИЕ» - не запускаю.')
-                continue
-            say(num + ' ' + what + ' ... (до минуты)')
-            file_name = num + '_' + os.path.basename(rel) + '.txt'
-            rc, text, held = run_one(path, bb.new_out_file(out_dir, file_name), timeout_s, drain_s)
-            state, verdict, own, g = judge('code' if kind == 'node' else kind, rc, text)      # окно узла (94, 94f) судит себя кодом
-            if kind == 'guard':
+            row, ran, rc, text, g = step(num, what, rel, kind)
+            if kind == 'guard' and ran:
                 guard, guard_seen = g, True
-            lines = own + pick_lines(text, file_name) + notes(num, text)
-            if held:
-                lines.append('К СВЕДЕНИЮ: окно вышло, но его вывод кто-то держал дольше ' + str(drain_s) + ' с - ждать не стал, прочитанное сохранено')
-            rows.append(Row(num, what, state, verdict, [clean(l) for l in lines]))
-            say('   ' + num + ': ' + verdict)
+            rows.append(row)
+            if ran:
+                say('   ' + num + ': ' + row.verdict)
     except ParentGone:
         try:
             say('ПРОВЕРКА ПРЕРВАНА: окна, из которого её запустили, больше нет; окно текущего шага остановлено. Итога нет. На дроне ничего не менялось.')
@@ -432,7 +480,7 @@ def report(rows, say):
     return 0
 
 
-def main(argv, kit_root=None, items=None, node=None, timeout_s=TIMEOUT_S):
+def main(argv, kit_root=None, items=None, node=None, timeout_s=TIMEOUT_S, bbm=None):
     ctx = bb.Ctx()
     ctx.assert_all()
     try:
@@ -447,7 +495,7 @@ def main(argv, kit_root=None, items=None, node=None, timeout_s=TIMEOUT_S):
     log = bb.Log(bb.new_out_file(out, 'ИТОГ.log'))
     log.say(bb.iso() + ' ПРОВЕРКА ДРОНА, ТОЛЬКО ЧТЕНИЕ, ' + ctx.name + ' ' + ctx.host + '; Мак ' + bb.mac_name() + '; выводы окон: ' + out)
     log.say('Запускаю подряд ' + str(len(items)) + ' проверок (около 5 минут). Окно не закрывать.')
-    rows = run_items(kit_root or KIT, items, out, log.say, timeout_s, node)
+    rows = run_items(kit_root or KIT, items, out, log.say, timeout_s, node, bbm=bbm)
     code = report(rows, log.say)
     log.add('# VERDICT ' + ('ALL_OK' if code == 0 else 'NOT_OK ' + ','.join(r.num for r in rows if r.state not in ('norm', 'read')))
             + ' judged_ok=' + ','.join(r.num for r in rows if r.state == 'norm') + ' read_only=' + ','.join(r.num for r in rows if r.state == 'read'))

@@ -4,15 +4,15 @@ Example flight scripts for the Bumblebee platform, extracted from the drone's sy
 
 | Path | What's inside |
 | --- | --- |
-| `drone.py` | The flight API itself — `takeoff`, `fly_to`, `move`, `hover`, `safe_land`, LEDs, sounds, servo ([full reference](https://github.com/futureLabKezad/bumblebee-students/wiki/Drone‐Py‐API)) |
-| `flight_profile.py` | Centralized speed/timeout profiles used by drone.py |
+| `drone.py` | The flight API itself — `takeoff`, `fly_to`, `move`, `hover`, `safe_land`, LEDs, sounds, servo ([full reference](https://github.com/futureLabKezad/bumblebee-students/wiki/Drone‐Py‐API)). This is the edition the lab drones run (pg1i, see `drone/README.md`) |
+| `flight_profile.py` | PX4 speed profiles. The flight examples check (read only) that PX4 already holds `INDOOR_ARUCO_SLOW` and refuse to fly otherwise; nothing writes PX4 parameters (set the values once in QGroundControl) |
 | `flight/flight.py` | Minimal full flight: takeoff → hover → precision land |
-| `flight/flight_marker.py` | Navigate to an ArUco marker and land on it |
-| `flight/flight_marker_loop.py` | Loop over several markers |
+| `flight/flight_marker.py` | Fly over markers 2 and 1 and land on marker 0 (its own ArUco map; change it for your field) |
+| `flight/flight_marker_loop.py` | Loop over several markers (same map) |
 | `flight/navigate_wait.py` | Low-level `navigate_wait` usage |
 | `flight/example_flight.py` | Multi-waypoint mission |
 | `animations/` | LED strip animations (fire, police, rainbow, strobe, …), with their shared helper `_show.py` (keep it next to them). None flashes more than 3 times per second, and they pause while the drone shows a "flight controller lost" or "low battery" alarm. The newer LED/sound shows (party, siren, alarm, victory, rainbow theater) are in `drone/ros2_ws/src/bumblebee/examples/animations/` |
-| `misc/` | Small utilities: telemetry, camera, ArUco check, LED, servo, tunes, preflight |
+| `misc/` | Small utilities: telemetry, camera, ArUco check, LED, servo, wheel, tunes, read-only preflight check |
 
 ## Running
 

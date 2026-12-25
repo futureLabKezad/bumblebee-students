@@ -16,7 +16,7 @@ if (-not $ip) { L 'СТОП: третий дрон не найден в сети
 L "третий дрон: $ip"
 # что собираем на дроне (только чтение): состояние, журналы служб текущей и прошлой загрузки, bumblebee.log, журналы ROS, записи
 $remote = @'
-[ "$(hostname)" = "bumblebee-e6b1" ] && [ "$(cat /sys/class/net/wlan0/address)" = "2c:cf:67:d7:e6:b1" ] || { echo "STOP: не третий дрон" >&2; exit 4; }
+[ "$(hostname)" = "bumblebee-e6b1" ] && [ "$(cat /sys/class/net/wlan0/address)" = "02:00:00:00:e6:b1" ] || { echo "STOP: не третий дрон" >&2; exit 4; }
 T=$(mktemp -d)
 { date; hostname; uptime; cat /etc/machine-id; cat ~/.bumblebee/fcu_url 2>/dev/null; } > $T/sostoyanie.txt 2>&1
 journalctl -b --no-pager -o short-iso > $T/journal_tek_zagruzka.txt 2>&1

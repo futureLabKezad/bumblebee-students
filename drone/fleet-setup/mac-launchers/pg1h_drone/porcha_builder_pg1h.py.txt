@@ -1,0 +1,10 @@
+    # --- сборщик pg1h (15.12: шаг собран из pg1g_drone) ---
+    (MK, '"(pg1g, стоит на e6b1 с 05.12 18:55)", 1),\n', '"(pg1g, стоит на e6b1 с 05.12 18:54)", 1),\n',
+     'сборщик собирает не то, что лежит', 'A_Build.test_rebuild_equals_shipped'),
+    (MK, "    (re.escape(NM_OLD), '\\x01NMH\\x01', NM_NEW),\n", "", 'сборщик: сумма notify_manager.py не заменена (38f2799d вместо led_idle)',
+     'A_Build.test_rebuild_equals_shipped'),
+    (MK, "    ('6972e3c1', '\\x01NEWS\\x01', PG1H[:8]),\n", "", 'сборщик: одна замена имён пропущена', 'A_Build.test_rebuild_equals_shipped'),
+    (MK, "        if sha(b) != want:\n", "        if False:\n", 'сборщик не сверяет исходники pg1g_drone', 'A_Build.test_builder_refuses_other_sources'),
+    (MK, "    if sha(db) != PG1H:\n", "    if False:\n", 'сборщик берёт любой drone.py пакета', 'A_Build.test_builder_refuses_other_sources'),
+    (MK, "        if os.path.exists(os.path.join(root, k)):\n", "        if False:\n", 'сборщик не отказывает при готовых файлах', 'A_Build.test_builder_refuses_to_overwrite'),
+]

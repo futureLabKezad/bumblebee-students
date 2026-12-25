@@ -143,9 +143,11 @@ jobs:
         run: pip install 'tornado==6.4' bcrypt
       - name: Syntax-check shell scripts
         run: |
-          for f in drone/ros2_ws/src/bumblebee/scripts/*.sh drone/tools/*.sh \
+          # drone/tools and drone/image (the 1.0.x update bundle and SD image builder)
+          # are kept in tag v1.0.2; main holds the lab drones' current code.
+          for f in drone/ros2_ws/src/bumblebee/scripts/*.sh \
                    drone/system/networkmanager/dispatcher.d/* drone/system/start_bumblebee.sh \
-                   drone/system/profile.d/*.sh drone/image/*.sh; do
+                   drone/system/profile.d/*.sh; do
             bash -n "$f" || exit 1
           done
       - name: Run tests

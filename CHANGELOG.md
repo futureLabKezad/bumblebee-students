@@ -5,7 +5,80 @@ Versioning follows [SemVer](https://semver.org/); each release has a tag `vX.Y.Z
 a release page in the [wiki](https://github.com/futureLabKezad/bumblebee-students/wiki)
 and downloadable builds.
 
-## GCS 1.4.1 — not released yet (branch `fix/gcs-1.4.1`)
+## 2026-12-25 — Lab line update: pg1i, bb_mission 0.3.1, floor_hold, detector V1.1m3, GCS 1.5.0 source, repo cleanup
+
+`main` now shows the current state of the lab drone `bumblebee-e6b1` (state of 2026-12-18). **No new downloads:** the public release
+line stays drone image 1.0.1 + update 1.0.2 and GCS 1.4.1; their sources remain at the tags `v1.0.2` and `gcs-v1.4.1`.
+The lab line is installed with the packages and launchers in `drone/fleet-setup/`, one drone at a time, with propellers removed.
+
+### Drone, lab line (installed on `bumblebee-e6b1`)
+- **`drone.py` pg1i** (pilot guard). pg1h fixed the guard findings of the December code audit: the kill switch CH8 in flight makes the Pi
+  release the drone at once (`/release`) and ends the program (`KillSwitchStop`, code 4); a floor-loss landing is marked done only when PX4
+  really reports AUTO.LAND; `land()` marks its own landing; `time.monotonic()` for every timeout (a clock step no longer causes a false
+  landing); `LandingNotConfirmed` instead of `sys.exit`; armed / not armed / unknown with link freshness (`fcu_armed()`); no takeoff unless
+  the script lease has a listener; navigate retries only on `No local position`; the I2C bus lock waits at most 2 s.
+  pg1i adds the **descent rule** of the runaway-up guard: the limit is 0.6 m above
+  max(target, min(previous target, lowest fresh height during this command)), so a descent of more than 0.6 m after a takeoff no longer
+  lands the drone on its first sample, while climbing and level flight are guarded exactly as before.
+- **Mission server bb_mission 0.3.1** (port 8766): the pre-flight check waits up to 5 s for the detector's first answer (before, every start
+  could be refused with "another map"); the real cause of a `drone` start error is reported; a broken line from the student process no longer
+  ends the broker before landing; `led_solid(255, 0, 0)` keeps integers; the broker's own AUTO.LAND is recorded as its own; student output is
+  unbuffered (not lost on Stop); sandbox sockets send with a 5 s limit; no core dump on service stop; a time budget above 360 s is refused at
+  start. Guard limits are unchanged.
+- **floor_hold** (`floor_frame` r2jv11m3fl3f): height above the floor from the rangefinder, so the barometric drift of the lab drone no longer
+  moves it; a stuck rangefinder makes `drone.py` land at once. Known limits are listed in `docs/SOFTWARE.md`, section 2.5.
+- **Detector `aruco_detect` V1.1m3**: a doubtful single-marker pose is sent with a large error; a marker map from the mission server is accepted
+  only while PX4 is connected and disarmed, and a map that arrives before the PX4 link waits for the first state.
+- **Front camera r2m_cam** (5 frames/s) and **LED service led_idle** (no rewriting of static strips 20 times a second in idle; installed on
+  `bumblebee-e6b1` on 2026-12-11).
+- PX4 HEARTBEAT 4 Hz on the flight controller (`extras.txt`), PX4 parameter groups G1–G6 unchanged.
+
+### Ground station: GCS 1.5.0 source (not released)
+- **Flights** section (macOS built and tested; Windows part not compiled or tested yet): the drone records every flight (program, map, events, positions, server lines, the PX4 log when it
+  can be read on the ground) with a SHA256 manifest; after the flight the app takes it, checks every file, keeps it in
+  `Documents/BumblebeeGCS/Flights/<flight ID>`, resumes a broken transfer from the byte it stopped at; **Save zip** and **Delete…** (to the
+  Recycle Bin / Trash). No record is given while a mission is on or the drone is armed. Needs bb_mission 0.3.0 or newer.
+- Banner **«RC controller is operating»** while the pilot or a PX4 failsafe flies the armed drone; no takeoff request while it is shown.
+- No extra TCP probe of the connected drone while its rosbridge socket answers (Mac since 1.4.2, now Windows too).
+- Flight studio of the unreleased Mac build 1.4.2: 3D closer to Gazebo (×1 playback, the 1:1 model, tilt by acceleration), smooth coverage
+  heat map, ArUco pictures on the map, example programs.
+- The app still only watches: the four new read-only requests `/api/flights*` are listed in `gcs/tools/check_watch_only.py`.
+
+### Lessons and docs
+- **Practice 4** (English and Russian): autonomous missions in the Flight studio — lesson PDFs in `lectures/Practice_4/`, student tasks,
+  example programs and the cheat sheet in `tasks/practice4/`.
+- `docs/SOFTWARE.md` / `SOFTWARE_RU.md` describe both lines: release 1.0.2 / GCS 1.4.1 and the lab line (pilot guard, descent rule, mission
+  server and sandbox, floor_hold, detector V1.1m3, GCS 1.5.0 Flights).
+- `PX4_bin/README.md` says what the binary is (PX4 1.16.1); `PX4_parameters/README.md` points to the groups G1–G6 as the current lab
+  configuration (the `.params` files are kept as history); `kezadArucoMap/README.md` says it is a generic test map.
+
+### Removed
+- `tasks/Task-1.md` … `Task-3.md`: written for ROS 1 (`rospy`, `catkin_ws`, `rosrun`) and a ground robot, not for this drone (ROS 2 Jazzy).
+- `PX4_bin/README` (replaced by `PX4_bin/README.md`).
+- `drone/tools/` and `drone/image/` (the 1.0.x update-bundle and SD-image builders) and `test/test_install_on_drone.py`: they build the 1.0.x layout and would make a broken bundle from the new lab sources. They stay in tag `v1.0.2`.
+- `examples/misc/motor_test.py`, `gps.py`, `set_params.py` (and their copies in the ROS package): `motor_test.py` arms and spins the motors directly through MAVROS, bypassing every guard; `gps.py` is an outdoor GPS demo that bypasses the guards; `set_params.py` told students to write PX4 parameters from scripts; the flight parameters are set once in QGroundControl instead. All stay in git history.
+- `drone/fleet-setup/packages/bb_mission_030/`: replaced by `packages/bb_mission_031`.
+- Hardware addresses in `drone/fleet-setup` tests replaced with placeholders.
+
+### Not verified yet
+- A student program has not yet been flown on a real drone through the mission server (next: a start on the ground without propellers).
+- pg1i was checked by unit tests and an independent review, not in Gazebo.
+
+## 2026-12-05 — Fleet setup snapshot (`drone/fleet-setup/`)
+
+A cleaned snapshot of the lab tooling that brought `bumblebee-e6b1` to its state, so the other drones of the fleet can be set up the same way
+(pull requests #8 and #9). Not a product release; most texts are in Russian.
+
+- `mac-launchers/`: macOS launcher windows; each says on its first line whether it is read only or changes the drone (what, why, how to undo).
+- Packages: `drone.py` pilot guard pg1f and pg1g (RC input from `/mavros/mavros/in`; no process parses the raw MAVLink stream any more),
+  floor_hold, mission server bb_mission 0.3.0 with flight records, LED service led_idle (at that time tested on a Mac only).
+- `px4/qgc_groups/`: PX4 parameter groups G1–G6 (60 values) loaded on every drone.
+- `tools/usb/`: read-only USB tools for the flight controller (download and parse ULog flight logs, read parameters).
+- Removed for the public copy: approval files, drone logs, real read-outs, host keys, drafts, review notes; lab addresses replaced by the
+  documentation range, machine identities by placeholders.
+- Fix (#9): the read-only window 97 is no longer cut short on the drone.
+
+## GCS 1.4.1 — 2026-11-25 (tag `gcs-v1.4.1`)
 
 Fixes from the second independent review of 1.4.0. Drone code, the mission server, PX4 parameters
 and the drone block of the page (`studio/60_drone.js`) are unchanged.
