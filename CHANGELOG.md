@@ -34,7 +34,7 @@ The lab line is installed with the packages and launchers in `drone/fleet-setup/
 - PX4 HEARTBEAT 4 Hz on the flight controller (`extras.txt`), PX4 parameter groups G1–G6 unchanged.
 
 ### Ground station: GCS 1.5.0 source (not released)
-- **Flights** section (Windows and macOS): the drone records every flight (program, map, events, positions, server lines, the PX4 log when it
+- **Flights** section (macOS built and tested; Windows part not compiled or tested yet): the drone records every flight (program, map, events, positions, server lines, the PX4 log when it
   can be read on the ground) with a SHA256 manifest; after the flight the app takes it, checks every file, keeps it in
   `Documents/BumblebeeGCS/Flights/<flight ID>`, resumes a broken transfer from the byte it stopped at; **Save zip** and **Delete…** (to the
   Recycle Bin / Trash). No record is given while a mission is on or the drone is armed. Needs bb_mission 0.3.0 or newer.
@@ -56,9 +56,9 @@ The lab line is installed with the packages and launchers in `drone/fleet-setup/
 - `tasks/Task-1.md` … `Task-3.md`: written for ROS 1 (`rospy`, `catkin_ws`, `rosrun`) and a ground robot, not for this drone (ROS 2 Jazzy).
 - `PX4_bin/README` (replaced by `PX4_bin/README.md`).
 - `drone/tools/` and `drone/image/` (the 1.0.x update-bundle and SD-image builders) and `test/test_install_on_drone.py`: they build the 1.0.x layout and would make a broken bundle from the new lab sources. They stay in tag `v1.0.2`.
-- `examples/misc/motor_test.py`, `gps.py`, `set_params.py` (and their copies in the ROS package): `motor_test.py` arms and spins the motors directly through MAVROS, bypassing every guard; `gps.py` is an outdoor GPS demo that bypasses the guards; `set_params.py` told students to write PX4 parameters, which scripts must not do. All stay in git history.
-- `drone/fleet-setup/packages/bb_mission_030/`: replaced by `packages/bb_mission_031`. Its `DIFF_2503_e6b1.txt` also contained real drone MAC addresses.
-- Real drone MAC addresses in `drone/fleet-setup` tests replaced with placeholders.
+- `examples/misc/motor_test.py`, `gps.py`, `set_params.py` (and their copies in the ROS package): `motor_test.py` arms and spins the motors directly through MAVROS, bypassing every guard; `gps.py` is an outdoor GPS demo that bypasses the guards; `set_params.py` told students to write PX4 parameters from scripts; the flight parameters are set once in QGroundControl instead. All stay in git history.
+- `drone/fleet-setup/packages/bb_mission_030/`: replaced by `packages/bb_mission_031`.
+- Hardware addresses in `drone/fleet-setup` tests replaced with placeholders.
 
 ### Not verified yet
 - A student program has not yet been flown on a real drone through the mission server (next: a start on the ground without propellers).

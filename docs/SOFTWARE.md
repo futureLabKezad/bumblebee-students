@@ -131,8 +131,8 @@ Separate services (not ROS launch): `bb-mission` (mission server, **[lab]** and 
 
 Student programs live on the drone in `~/ros2_ws/src/bumblebee/examples/`; programs started from the GCS run in the mission server's sandbox.
 
-Versions: GCS **1.4.1** is the public download (Flight studio, no Flights section). GCS **1.5.0** (Flights, RC banner) is built from the
-source on `main` in the lab; it needs bb_mission 0.3.0 or newer on the drone, with an older server the Flights section says so.
+Versions: GCS **1.4.1** is the public download (Flight studio, no Flights section). GCS **1.5.0** (Flights, RC banner) is source on `main`, not released: the macOS part is built and tested,
+the Windows part has not been compiled or tested yet; it needs bb_mission 0.3.0 or newer on the drone, with an older server the Flights section says so.
 
 ### 3.1 Mission server `bb_mission` 0.3.1
 
@@ -166,7 +166,7 @@ The app's page cannot reach the drone by itself: every request goes through the 
   PX4 → land. Outside these limits a command is refused; a landing is never refused.
 - **Pilot first.** When the pilot or a PX4 failsafe has the armed drone (section 4.7), the server and `drone.py` command nothing; STOP then
   only ends the program.
-- **Stop.** **STOP** in the GCS (and the RC kill switch CH8) lands the drone and ends the program at any time.
+- **Stop.** **STOP** in the GCS lands the drone and ends the program at any time. The RC kill switch **CH8** does not land: it stops the motors at once (emergency only) and the Pi releases the drone (section 4.7).
 - **Job log.** Every run writes its events, positions and the final result on the drone; the GCS shows them live.
 
 ### 3.2 Flight records (bb_mission 0.3.0+, GCS 1.5.0)
@@ -226,7 +226,7 @@ import drone
 | `navigate(**kwargs)` | Sends a target and returns at once |
 | `set_mode(mode)` | Change PX4 mode. **[lab]** refused while a pilot flies (armed, not OFFBOARD) |
 | `arming(value)` | **[lab]** `arming(True)` is always refused — motors start only through `takeoff()` / `navigate(auto_arm=True)` after checks; `arming(False)` works only on the ground. **[1.0.2]** arms and disarms |
-| `set_param(param_id, value, ttl_sec=0.0, persistent=False)` | PX4 parameter through `vpe_fix`, reverted on disarm |
+| `set_param(param_id, value, ttl_sec=0.0, persistent=False)` | PX4 parameter through `vpe_fix`; a temporary value is reverted on disarm, `persistent=True` is not. Student programs should not change PX4 parameters |
 | `apply_flight_profile(name)` | **[lab]** only checks (writes nothing; values are set once in QGC). **[1.0.2]** writes `INDOOR_ARUCO` / `INDOOR_ARUCO_SLOW` |
 
 `set_position`, `set_velocity`, `set_attitude`, `set_rates`, `set_yaw`, `set_yaw_rate` are **ROS services** of `simple_offboard`, not `drone.py` functions.
@@ -364,6 +364,7 @@ Take off to about 0.9 m or higher: PX4 learns the hover thrust only above ~1 m.
 - A student program has not yet been flown on a real drone through the mission server; the next step is a start on the ground without propellers.
 - `drone.py` pg1i and bb_mission 0.3.1 were checked by unit tests and an independent review; pg1i was not run in Gazebo (the lab's decision).
 - floor_hold: first flights only short and with a pilot on the RC (limits in section 2.5).
+- GCS 1.5.0: the Windows part has not been compiled or tested yet; the macOS part passed its tests.
 
 ## 10. Versions and licences
 

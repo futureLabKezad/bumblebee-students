@@ -212,10 +212,10 @@ public class DiscoveryLogicTests
     {
         var wsl = new ScanAdapter.Candidate("vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter", false, false, "172.27.16.1");
         var lan = new ScanAdapter.Candidate("Ethernet", "Realtek PCIe GbE", false, true, "192.168.1.20");
-        var wifi = new ScanAdapter.Candidate("Wi-Fi", "Intel Wi-Fi 6E", true, true, "10.255.254.40");
+        var wifi = new ScanAdapter.Candidate("Wi-Fi", "Intel Wi-Fi 6E", true, true, "192.0.2.40");
         var linkLocal = new ScanAdapter.Candidate("Ethernet 2", "USB LAN", false, false, "169.254.3.4");
         Assert.Equal("192.168.1.", ScanAdapter.Prefix(new[] { wsl, lan }));
-        Assert.Equal("10.255.254.", ScanAdapter.Prefix(new[] { wsl, lan, wifi }));
+        Assert.Equal("192.0.2.", ScanAdapter.Prefix(new[] { wsl, lan, wifi }));
         Assert.Null(ScanAdapter.Prefix(new[] { wsl, linkLocal }));
         Assert.True(ScanAdapter.IsVirtual(new ScanAdapter.Candidate("Ethernet 3", "VirtualBox Host-Only Ethernet Adapter", false, false, "192.168.56.1")));
     }

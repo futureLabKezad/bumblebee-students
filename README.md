@@ -4,6 +4,7 @@
 
 Bumblebee is a small indoor quadcopter for teaching. Students write short Python programs (`takeoff`, `fly_to`, `land`),
 test them in a simulator, and then fly them on a real drone over a field of ArUco markers.
+(Status, December 2026: programs have been tested in the simulator; the first program flight on the real drone is still ahead.)
 
 - **Drone:** Raspberry Pi 5 (Ubuntu 24.04, ROS 2 Jazzy, MAVROS) + Pixhawk 6C flight controller (PX4 1.16.1), down and front cameras,
   rangefinder and optical flow, LED strips.
@@ -105,7 +106,7 @@ A program flies on a real drone only after it works in the simulator, and only w
 - **The pilot always has the RC.** The pilot can take the drone back with the sticks at any time (RC override), and the drone's
   software gives way. **CH8 is the kill switch:** it stops the motors at once in an emergency.
 - **Never arm the drone indoors near people.** Everyone stays clear of the flight area before arming.
-- STOP in the GCS lands the drone and ends the program. The drone's guards limit speed (0.10 m/s for programs), height and flight time.
+- STOP in the GCS lands the drone and ends the program. For programs started from the GCS, the drone's guards limit speed (0.10 m/s), height and flight time.
   They help, but they do not replace the pilot.
 - Measure the battery before a flight. First flights on a drone are short (60–90 s).
 

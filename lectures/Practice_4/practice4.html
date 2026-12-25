@@ -257,8 +257,8 @@ d = math.<span class="f">hypot</span>(x1 - x2, y1 - y2)          <span class="c"
     <h2>Drone rules (the studio checks them)</h2>
     <table>
       <tr><th>Rule</th><th>Why</th></tr>
-      <tr><td>speed ≤ 0.1 m/s</td><td>only this speed is tested on the real drone</td></tr>
-      <tr><td>height 0.3–1.2 m</td><td>only this range is tested on the real drone</td></tr>
+      <tr><td>speed ≤ 0.1 m/s</td><td>the speed tested in the simulator (Gazebo); not yet flown on the real drone</td></tr>
+      <tr><td>height 0.3–1.2 m</td><td>the range tested in the simulator (Gazebo); not yet flown on the real drone</td></tr>
       <tr><td>program ≤ 300 s</td><td>the time guard on the drone lands it 300 s after takeoff</td></tr>
       <tr><td>land in finally</td><td>the drone must never stay in the air after the program</td></tr>
       <tr><td>imports: drone, time, math, random</td><td>only these modules are allowed in a flight program</td></tr>
