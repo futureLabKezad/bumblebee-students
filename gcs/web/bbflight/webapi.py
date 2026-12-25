@@ -168,7 +168,7 @@ def simulate(source, map_json, cam_name='gazebo', cfg_json='{}'):
     if mc['errors']:
         return _out({'error': 'the map has errors: ' + '; '.join(mc['errors'][:3])})
     cfg = json.loads(cfg_json or '{}')
-    allowed = {'time_budget_s', 'z_rest', 'field_margin'}
+    allowed = {'time_budget_s', 'z_rest', 'field_margin', 'ground_read_p'}   # 1.5: ground_read_p 0..1 (D-06)
     clean = {}
     for k, v in cfg.items():
         if k in allowed:

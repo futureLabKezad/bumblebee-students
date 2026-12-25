@@ -20,7 +20,7 @@ import sys
 import traceback
 
 from . import bbmap, codecheck, coverage
-from .fakedrone import FakeDrone, ProgramStopped, fake_time_module, student_module
+from .fakedrone import FakeDrone, ProgramStopped, _board, fake_time_module, student_module
 
 FILENAME = '<program>'
 
@@ -67,7 +67,17 @@ def run(source, mp, cam=None, line_limit=2000000, **cfg):
         safe.pop(k, None)
     safe['__import__'] = importer
     safe['__build_class__'] = builtins.__build_class__     # "class A: pass" (review item 19)
-    safe['print'] = lambda *a, sep=' ', end='\n', **kw: fd.say(sep.join(str(x) for x in a))
+    # D-16 (bb_mission 0.3.0): the student's stdout is a pipe with a block buffer (student_host.py, no -u):
+    # the lines reach the record together at the end of the program, with the time of the end.
+    late = [] if not _board(fd.cfg, '0.3.1') else None
+
+    def _print(*a, sep=' ', end='\n', **kw):
+        text = sep.join(str(x) for x in a)
+        if late is None:
+            fd.say(text)
+        else:
+            late.append((round(fd.t, 2), text))
+    safe['print'] = _print
     glb = {'__builtins__': safe, '__name__': '__main__'}
 
     count = [0]
@@ -108,10 +118,33 @@ def run(source, mp, cam=None, line_limit=2000000, **cfg):
         end_reason = 'error in the program'
         fd.event('error', 'error: %s: %s' % (type(e).__name__, e), line=_program_line(tb))
         res['traceback'] = ''.join(traceback.format_exception_only(type(e), e)).strip()
-    if fd.armed:
+    t_end = round(fd.t, 2)                        # the program process ends here (D-16: its prints arrive now)
+    if fd.armed and fd.landing:
+        # D-09: the program ended while AUTO.LAND of land() was still bringing the drone down
+        # an error, so that ok is false here as on the drone (broker.py: ok and not flying)
+        if not _board(fd.cfg, '0.3.1'):
+            fd.event('error', 'the program ended while the drone was still landing after land(): on the drone '
+                              '(bb_mission 0.3.0) the run is recorded as "the pilot or a failsafe has control '
+                              '(mode=AUTO.LAND)" and ok=false; the drone lands by itself', line=0)
+        else:
+            # 1.6: 0.3.1 + pg1i (proverka/e2e_031_pg1i, C5): the broker waits for the touchdown (safe_land watches the
+            # descent) and records the end in the air
+            fd.event('error', 'the program ended while the drone was still landing after land(): on the drone the broker '
+                              'waits for the touchdown and records "the program ended but the drone was in the air — the '
+                              'broker landed it", ok=false', line=0)
+        fd._descend()
+    elif fd.armed:
         if not fd.landed_by_guard:
             fd.event('error', 'the program ended with the drone in the air; the runner on the drone lands it', line=0)
         fd._descend()
+    if late:
+        for t_print, text in late:
+            fd.log.append({'t': t_end, 'text': text, 't_print': t_print})
+        fd.log.sort(key=lambda l: l['t'])         # stable: the runner's own lines keep their order
+        fd.notes.append({'code': 'D-16', 't': t_end, 'x': None, 'y': None, 'line': 0,
+                         'text': 'print(): on the drone (bb_mission 0.3.0) the lines arrive together at the end of the '
+                                 'program, not when they are printed; after STOP or a guard landing they can be lost. '
+                                 'Here they are shown at the end as well'})
     res['end_reason'] = end_reason
     res['events'] = fd.events
     res['log'] = fd.log
@@ -121,6 +154,8 @@ def run(source, mp, cam=None, line_limit=2000000, **cfg):
     res['flight_s'] = round(armed_t[-1] - armed_t[0], 1) if armed_t else 0.0
     res['landed_by_guard'] = fd.landed_by_guard
     res['red_zone_s'] = round(fd.red_s, 1)
+    res['notes'] = fd.notes                       # 1.5: where the drone behaves differently (audit D-xx)
+    res['board_bb_mission'] = fd.cfg['board_bb_mission']
     res['ok'] = not any(e['level'] == 'error' for e in fd.events)
     res['limits'] = {k: fd.cfg[k] for k in ('z_min', 'z_max', 'takeoff_min', 'takeoff_max', 'speed_tested',
                                              'speed_max', 'field_margin', 'time_budget_s')}
